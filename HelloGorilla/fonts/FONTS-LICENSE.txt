@@ -1,0 +1,5 @@
+Fonts used by the game's menus (downloaded from Google Fonts, latin subset):
+- Permanent Marker, by Font Diner. Apache License 2.0.
+- Courier Prime, by Alan Dague-Greene for Quote-Unquote Apps. SIL Open Font License 1.1.
+Both licenses allow bundling the fonts with a game.
+- Press Start 2P (name tags), by CodeMan38. SIL Open Font License 1.1.

@@ -1,0 +1,4 @@
+Put your grass image in this folder named grass.jpg (or grass.png).
+The game uses it automatically for the yard and the hills. No code change needed.
+One copy of the image covers 3.2 x 3.2 metres. To change that, edit GRASS_TILE_M in index.html.
+A seamless (tileable) texture looks best.

@@ -1,0 +1,9 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.m9te.hngorilla",
+        "sha256_cert_fingerprints": ["66:CE:5D:5E:61:DC:5F:BA:A8:DE:B9:1C:59:8D:9F:C6:1E:E3:39:87:D7:0B:1C:38:A2:E7:F9:CD:24:FB:84:C7"]
+      }
+    }]
+
