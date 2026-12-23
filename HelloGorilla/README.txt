@@ -688,3 +688,10 @@ THE NEIGHBOURHOOD (update)
   Within 55 m the full model is there instead (TOWN.full). You also see further than before.
 - The parked cars are the model of the car that speeds past, with the bodywork painted blue, green and purple (parkCar).
   The red car and the yellow car are only at the Neighbor's and the player's house.
+
+FASTER (update)
+  - models_fast/ holds the same models as models/ with their pictures in the headset's own format: same size, about a quarter
+    of the memory. basis/ is the small unpacker for them (Basis Universal, Apache 2.0). Keep both folders with the game.
+  - Things too small or too far to see aren't drawn, and the nearest things are drawn first.
+  - If a headset can't keep up, the game lowers its own settings a little by itself until it can.
+  - Y menu > Settings > the FPS box shows: pictures per second / what the headset wants, then work per picture.

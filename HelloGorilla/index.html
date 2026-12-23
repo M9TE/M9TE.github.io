@@ -88,6 +88,24 @@
   #buttons { position:fixed; z-index:10; right:18px; bottom:18px; display:flex; gap:10px; pointer-events:auto; flex-wrap:wrap; justify-content:flex-end; max-width:50vw; }
   @media(max-width:650px) { .panel { padding:40px 20px 28px 64px; } #buttons { left:12px; right:12px; max-width:none; } button { padding:9px; font-size:11px; } #prompt { bottom:17%; } }
 </style>
+<script>
+// Reads a "move" save (see "Move to the app" below); null if it isn't a proper one.
+function hnMoveRead(t) {
+  try { if (t.length > 400000) return null; const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))), out = {}; if (d.v !== 1 || !/^HN-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(d.pid) || !d.o || typeof d.o !== 'object') return null;
+    for (const [k, v] of Object.entries(d.o)) { const m = /^([A-Za-z_]+?)(_HN-[A-Z0-9]{4}-[A-Z0-9]{4})?$/.exec(k); if (m && m[1] !== 'staffkey' && (!m[2] || m[2] === '_' + d.pid) && typeof v === 'string' && v.length < 60000) out['hngt_' + k] = v; }
+    out.hngt_pid = d.pid; return { pid: d.pid, name: typeof d.o.name === 'string' ? d.o.name : '', out }; } catch (_) { return null; }
+}
+// In the app: a player sent over from the browser is put in place before the game reads anything, but only over someone who
+// has just started (no name of their own yet) or over the same player, and never over somebody who is banned.
+if (new URLSearchParams(location.search).has('app') && location.hash.startsWith('#move=')) try {
+  const d = hnMoveRead(location.hash.slice(6)), L = localStorage, pid = L.getItem('hngt_pid'), name = L.getItem('hngt_name') || '', ban = L.getItem('hngt_ban_' + pid);
+  if (d && (d.pid === pid || ((!name || /^gorilla\d{4,5}$/.test(name)) && (!ban || ban === 'null')))) {
+    if (d.pid === pid && ban && ban !== 'null') d.out['hngt_ban_' + pid] = ban;
+    for (const k of Object.keys(L)) if (k.startsWith('hngt_') && k !== 'hngt_staffkey' && k !== 'hngt_micask') L.removeItem(k);
+    for (const k in d.out) L.setItem(k, d.out[k]); sessionStorage.setItem('hngt_moved', '1'); history.replaceState(null, '', location.pathname + location.search);
+  }
+} catch (e) { console.warn('[move]', e); }
+</script>
 <script type="importmap">
 {
   "imports": {
@@ -148,6 +166,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
@@ -159,75 +178,75 @@ const $ = (id) => document.getElementById(id);
 const loading = $('loading'), startScreen = $('start'), caughtScreen = $('caught');
 const promptEl = $('prompt'), statusEl = $('status');
 const MODEL_PATHS = {
-  house: 'models/hello_neighbor_house_act_1.glb',
+  house: 'models_fast/hello_neighbor_house_act_1.glb',
   door: 'models/hello_neighbor_old_door_remake.glb',          // its frame is used round every doorway
-  basement: 'models/hello_neighbor_basement_alpha_2.glb',     // the user's basement: down the stairs behind the basement door
+  basement: 'models_fast/hello_neighbor_basement_alpha_2.glb',     // the user's basement: down the stairs behind the basement door
   newDoor: 'models/hello_neighbor_alpha_2-3_doorwith_skeleton.glb',   // the door leaf itself
-  window: 'models/hello_neighbor_2_window.glb',
-  kitchen: 'models/kitchen_set.glb',
-  cupboard: 'models/hello_neighbor_oldart_cupboard.glb',
-  neighbor: 'models/hello_neighbor_mr_peterson.glb',
+  window: 'models_fast/hello_neighbor_2_window.glb',
+  kitchen: 'models_fast/kitchen_set.glb',
+  cupboard: 'models_fast/hello_neighbor_oldart_cupboard.glb',
+  neighbor: 'models_fast/hello_neighbor_mr_peterson.glb',
   neighborAnims: 'models/hello_neighbor_extra_anims.glb',   // the user's 2nd Neighbor model's 31 animations, retargeted onto this Neighbor
-  nick: 'models/hello_neighbor_nicky_roth.glb',
-  fredbear: 'models/fast_fredbear_tnafhello_neighbor.glb',
-  nickyHouse: 'models/hello_neighbor_nickys_house.glb',
+  nick: 'models_fast/hello_neighbor_nicky_roth.glb',
+  fredbear: 'models_fast/fast_fredbear_tnafhello_neighbor.glb',
+  nickyHouse: 'models_fast/hello_neighbor_nickys_house.glb',
   // furniture and props
-  sofa: 'models/hello_neighbor_sheet_sofa.glb',
-  armchair: 'models/hello_neighbor_armchair.glb',
-  bed: 'models/hello_neighbor_bed.glb',
-  commode: 'models/hello_neighbor_oldart_commode.glb',
-  lamp: 'models/hello_neighbor_lamp.glb',
-  picture: 'models/hello_neighbor_picture.glb',
-  pictureOval: 'models/hello_neighbor_picture_oval.glb',
-  cosCity: 'models/cosmetics_main_city.glb',
-  cosAdmin: 'models/cosmetics_admin_badge_stick.glb',
-  pictureRect: 'models/hello_neighbor_picture_rect.glb',
-  photo: 'models/hello_neighbor_family_photo.glb',
-  objects: 'models/hello_neighbor_objects.glb',
-  newSofa: 'models/hello_neighbor_sofa.glb',
-  tv: 'models/hello_neighbor_tv.glb',
-  chair: 'models/hello_neighbor_chair.glb',
-  table: 'models/hello_neighbor_table.glb',
-  carpet: 'models/hello_neighbor_carpet_blue.glb',
-  bathSink: 'models/hello_neighbor_bathroom_sink.glb',
-  toilet: 'models/hello_neighbor_toilet.glb',
-  bath: 'models/hello_neighbor_bath.glb',
-  box: 'models/hello_neighbor_box.glb',
+  sofa: 'models_fast/hello_neighbor_sheet_sofa.glb',
+  armchair: 'models_fast/hello_neighbor_armchair.glb',
+  bed: 'models_fast/hello_neighbor_bed.glb',
+  commode: 'models_fast/hello_neighbor_oldart_commode.glb',
+  lamp: 'models_fast/hello_neighbor_lamp.glb',
+  picture: 'models_fast/hello_neighbor_picture.glb',
+  pictureOval: 'models_fast/hello_neighbor_picture_oval.glb',
+  cosCity: 'models_fast/cosmetics_main_city.glb',
+  cosAdmin: 'models_fast/cosmetics_admin_badge_stick.glb',
+  pictureRect: 'models_fast/hello_neighbor_picture_rect.glb',
+  photo: 'models_fast/hello_neighbor_family_photo.glb',
+  objects: 'models_fast/hello_neighbor_objects.glb',
+  newSofa: 'models_fast/hello_neighbor_sofa.glb',
+  tv: 'models_fast/hello_neighbor_tv.glb',
+  chair: 'models_fast/hello_neighbor_chair.glb',
+  table: 'models_fast/hello_neighbor_table.glb',
+  carpet: 'models_fast/hello_neighbor_carpet_blue.glb',
+  bathSink: 'models_fast/hello_neighbor_bathroom_sink.glb',
+  toilet: 'models_fast/hello_neighbor_toilet.glb',
+  bath: 'models_fast/hello_neighbor_bath.glb',
+  box: 'models_fast/hello_neighbor_box.glb',
   neighborCar: 'models/hello_neighbor_car.glb',
-  nickyCar: 'models/nicky_roth_car.glb',
-  roadCar: 'models/hello_neighbor_road_car.glb',   // the one that speeds down the street
-  fence: 'models/fence.glb',
+  nickyCar: 'models_fast/nicky_roth_car.glb',
+  roadCar: 'models_fast/hello_neighbor_road_car.glb',   // the one that speeds down the street
+  fence: 'models_fast/fence.glb',
   fenceTall: 'models/hello_neighbor_fence_tall.glb',
-  city: 'models/city_hello_neighbor.glb',
-  tree: 'models/hello_neighbor_tree.glb',
-  keyLock: 'models/hello_neighbor_key_lock.glb',
-  drawer: 'models/hello_neighbor_drawer.glb',
-  bed2: 'models/hello_neighbor_renovated_-_bed.glb',
-  bear: 'models/hello_neighbor_bear.glb',
-  shelf: 'models/hello_neighbor_2_shelf.glb',
-  guitar: 'models/hello_neighbor_guitar.glb',
-  streetLight: 'models/hello_neighbor_light.glb',
-  tvTable: 'models/hello_neighbor_table_tv_act_1.glb',
-  vase2: 'models/hello_neighbor_vase_remake_oldart.glb',
-  houses: 'models/hello_neighbor_houses.glb',
+  city: 'models_fast/city_hello_neighbor.glb',
+  tree: 'models_fast/hello_neighbor_tree.glb',
+  keyLock: 'models_fast/hello_neighbor_key_lock.glb',
+  drawer: 'models_fast/hello_neighbor_drawer.glb',
+  bed2: 'models_fast/hello_neighbor_renovated_-_bed.glb',
+  bear: 'models_fast/hello_neighbor_bear.glb',
+  shelf: 'models_fast/hello_neighbor_2_shelf.glb',
+  guitar: 'models_fast/hello_neighbor_guitar.glb',
+  streetLight: 'models_fast/hello_neighbor_light.glb',
+  tvTable: 'models_fast/hello_neighbor_table_tv_act_1.glb',
+  vase2: 'models_fast/hello_neighbor_vase_remake_oldart.glb',
+  houses: 'models_fast/hello_neighbor_houses.glb',
   housesFar: 'models/houses_far.glb',   // the same three with tiny textures and without the small parts, for far away
   // puzzle, traps, props and the player's gorilla
-  magnetGun: 'models/hello_neighbor_magnet_gun.glb',
-  carKey: 'models/hello_neighbor_car_key.glb',
-  lockpick: 'models/hello_neighbor_lockpick.glb',
-  rrKeyLock: 'models/hello_neighbor_rr_key_lock.glb',
-  mantrap: 'models/hello_neighbor_mantrap.glb',
-  shovel: 'models/hello_neighbor_shovel.glb',
-  bowling: 'models/hello_neighbor_bowling_ball.glb',
-  boxWood: 'models/hello_neighbor_box_wood.glb',
-  lostBox: 'models/hello_neighbor_lost_and_found_box.glb',
-  broom: 'models/hello_neighbor_broom.glb',
-  hook: 'models/hello_neighbor_hanger_hook.glb',
-  poster: 'models/hello_neighbor_missing_poster.glb',
-  bookcase: 'models/hello_neighbor_alpha_1.5_bookcase.glb',
+  magnetGun: 'models_fast/hello_neighbor_magnet_gun.glb',
+  carKey: 'models_fast/hello_neighbor_car_key.glb',
+  lockpick: 'models_fast/hello_neighbor_lockpick.glb',
+  rrKeyLock: 'models_fast/hello_neighbor_rr_key_lock.glb',
+  mantrap: 'models_fast/hello_neighbor_mantrap.glb',
+  shovel: 'models_fast/hello_neighbor_shovel.glb',
+  bowling: 'models_fast/hello_neighbor_bowling_ball.glb',
+  boxWood: 'models_fast/hello_neighbor_box_wood.glb',
+  lostBox: 'models_fast/hello_neighbor_lost_and_found_box.glb',
+  broom: 'models_fast/hello_neighbor_broom.glb',
+  hook: 'models_fast/hello_neighbor_hanger_hook.glb',
+  poster: 'models_fast/hello_neighbor_missing_poster.glb',
+  bookcase: 'models_fast/hello_neighbor_alpha_1.5_bookcase.glb',
   gorillaRig: 'models/gorilla_tag_ik_rig.glb',
-  copperLock: 'models/copper_lock.glb',
-  post: 'models/hello_neighbor_post.glb'
+  copperLock: 'models_fast/copper_lock.glb',
+  post: 'models_fast/hello_neighbor_post.glb'
 };
 
 // The house model's own origin is its ground-floor level. Its porch steps go
@@ -949,8 +968,10 @@ function fpsStep() {
   if (!SET.fps) { if (L.sprite) L.sprite.visible = false; return; }
   if (now - L.at < 500) return;
   const n = Math.round(L.frames * 1000 / (now - L.at)); L.frames = 0; const long = now - L.at > 3000; L.at = now; if (long) return;
-  if (!L.sprite) { const c = document.createElement('canvas'); c.width = 128; c.height = 48; L.g = c.getContext('2d'); L.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, transparent: true, toneMapped: false })); L.sprite.renderOrder = 21; L.sprite.scale.set(0.11, 0.041, 1); L.sprite.position.set(0.24, 0.2, -1); camera.add(L.sprite); }
-  L.g.clearRect(0, 0, 128, 48); L.g.fillStyle = 'rgba(0,0,0,0.55)'; L.g.fillRect(0, 0, 128, 48); L.g.fillStyle = n >= 70 ? '#8df08a' : n >= 50 ? '#ffe28a' : '#ff8f80'; L.g.font = 'bold 32px monospace'; L.g.textAlign = 'center'; L.g.textBaseline = 'middle'; L.g.fillText(n + ' fps', 64, 25);
+  if (!L.sprite) { const c = document.createElement('canvas'); c.width = 256; c.height = 96; L.g = c.getContext('2d'); L.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, transparent: true, toneMapped: false })); L.sprite.renderOrder = 21; L.sprite.scale.set(0.15, 0.056, 1); L.sprite.position.set(0.24, 0.2, -1); camera.add(L.sprite); }
+  const se = renderer.xr.getSession?.(), want = Math.round(se?.frameRate || 72), I = L.info || { calls: 0, triangles: 0 };
+  L.g.clearRect(0, 0, 256, 96); L.g.fillStyle = 'rgba(0,0,0,0.55)'; L.g.fillRect(0, 0, 256, 96); L.g.fillStyle = n >= want * 0.95 ? '#8df08a' : n >= want * 0.7 ? '#ffe28a' : '#ff8f80'; L.g.textAlign = 'center'; L.g.textBaseline = 'middle';
+  L.g.font = 'bold 46px monospace'; L.g.fillText(n + '/' + want, 128, 32); L.g.font = '22px monospace'; L.g.fillText(`${(L.ms || 0).toFixed(1)}ms ${I.calls} ${Math.round(I.triangles / 1000)}k s${SMOOTH.step}`, 128, 74);
   L.sprite.material.map.needsUpdate = true; L.sprite.visible = true;
 }
 function tapFeedback(hand, speed) {
@@ -3420,11 +3441,11 @@ function farWoods(parts) {
   WOOD.card = new THREE.InstancedMesh(geo, mat, Math.max(1, WOOD.all.length)); WOOD.card.frustumCulled = false; WOOD.card.count = 0; scene.add(WOOD.card);
 }
 // Trees near you are the real model; further off, the picture cards (you can't tell from there).
-const WOOD = { all: [], real: [], card: null, mats: [], at: new THREE.Vector3(1e9, 0, 0), next: 0 };
+const WOOD = { full: 62, all: [], real: [], card: null, mats: [], at: new THREE.Vector3(1e9, 0, 0), next: 0 };
 function treeLod(first = false) {
   if (!first && (elapsed < WOOD.next || !WOOD.card)) return; if (!first) WOOD.next = elapsed + 0.4;
   playerHeadSafe(_wdP, first); if (!first && _wdP.distanceTo(WOOD.at) < 3) return; WOOD.at.copy(_wdP);
-  let n = 0, c = 0; WOOD.list = []; WOOD.key = null; for (const t of WOOD.all) if (first ? t.cast : Math.hypot(t.x - _wdP.x, t.z - _wdP.z) < (t.near ? 80 : 45)) { WOOD.list.push(t); for (const im of WOOD.real) im.setMatrixAt(n, t.m); n++; } else if (WOOD.card) WOOD.card.setMatrixAt(c++, t.m);
+  let n = 0, c = 0; WOOD.list = []; WOOD.key = null; for (const t of WOOD.all) if (first ? t.cast : Math.hypot(t.x - _wdP.x, t.z - _wdP.z) < (t.near ? WOOD.full : Math.min(45, WOOD.full))) { WOOD.list.push(t); for (const im of WOOD.real) im.setMatrixAt(n, t.m); n++; } else if (WOOD.card) WOOD.card.setMatrixAt(c++, t.m);
   for (const im of WOOD.real) { im.count = n; im.instanceMatrix.needsUpdate = true; } if (WOOD.card) { WOOD.card.count = c; WOOD.card.instanceMatrix.needsUpdate = true; } if (!first) townLod(_wdP);
 }
 // Is this spot (r wide) roughly in front of you? Only used in VR; wider than any headset sees, so quick turns are fine.
@@ -3451,7 +3472,7 @@ function splitCrowds(cell = 52) {
   }
   console.log('Split', todo.length, 'big groups into', made);
 }
-function shadowsAgain() { treeLod(true); WOOD.at.set(1e9, 0, 0); WOOD.next = elapsed + 0.1; renderer.shadowMap.needsUpdate = true; }   // drawn once more, with every tree there
+function shadowsAgain() { tinyAll(); treeLod(true); WOOD.at.set(1e9, 0, 0); WOOD.next = elapsed + 0.1; renderer.shadowMap.needsUpdate = true; }   // drawn once more, with every tree there
 const _wdP = new THREE.Vector3(); function playerHeadSafe(v, first) { if (first) v.set(0, 0, 14); else playerHead(v); }
 function addTrees(treeScene) {
   const list = [...TREES, ...STREET_TREES, ...roadTreeRows().filter(([x, z]) => treeSpotFree(x, z))];
@@ -3565,6 +3586,7 @@ async function uploadTextures(root) {
     try {
       let all = true; for (const t of set) { if (t.version > 0) renderer.initTexture(t); if (!renderer.properties.get(t).__webglTexture) all = false; }
       const im = src.data; if (all && typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap && im.width) { im.close(); texturesFreed = true; }
+      if (all) for (const t of set) if (t.isCompressedTexture && t.mipmaps.length) { t.mipmaps = []; texturesFreed = true; }
     } catch (e) { console.warn('[textures] could not prepare one', e); }
     n++;
     if (performance.now() - last > 24) { setLoadProgress(Object.keys(MODEL_PATHS).length, `Unpacking pictures… ${n} / ${bySource.size}`); await nextFrame(); last = performance.now(); }
@@ -3583,6 +3605,9 @@ async function loadAllModels() {
   const loader = new GLTFLoader();
   loader.register(parser => new SpecGlossPlugin(parser));
   loader.register(parser => new RetryTexturePlugin(parser));
+  // The models in models_fast/ are the same models with their pictures in the graphics chip's own format (same size, a
+  // quarter of the memory). basis/ holds the small unpacker for them.
+  const ktx2 = new KTX2Loader().setTranscoderPath('basis/').setWorkerLimit(3).detectSupport(renderer); loader.setKTX2Loader(ktx2);
   const names = Object.keys(MODEL_PATHS); let done=0;
   const loaded={};
   const loadOne = async name => {
@@ -3602,6 +3627,7 @@ async function loadAllModels() {
     loaded[name] = gltf;
     done++; setLoadProgress(done, `Loaded ${name} · ${done} / ${names.length}`);
   })));
+  ktx2.dispose();
   return loaded;
 }
 
@@ -4733,8 +4759,70 @@ function updateTraps(dt) {
    through its windows, and the things inside a closed drawer only when it's open. Drawing layers are
    used (not .visible), so nothing else in the game notices. */
 const CULL = { at: 0, near: null, home: null, nearOff: null, homeOff: null, tiny: new Map() };
-function cullSet(o, off) { o.traverse(m => { if ((m.isMesh || m.isLine || m.isSprite) && !m.userData.isCollider) { m.layers.set(off ? 30 : 0);   // no camera draws layer 30
+function cullSet(o, off) { o.traverse(m => { if ((m.isMesh || m.isLine || m.isSprite) && !m.userData.isCollider) { m.userData.off1 = off; m.layers.set(off || m.userData.off2 ? 30 : 0);   // no camera draws layer 30
   } }); }
+// Things too small to see from where you are (a door hinge across the street), and the small things inside a house you're
+// far from, aren't drawn. Looked at a few times a second, a part of the list at a time.
+const TINY = { list: null, i: 0, v: new THREE.Vector3(), s: new THREE.Sphere() };
+function tinySetup() {
+  TINY.list = []; const skip = new Set([camera, playerRig, gorillaBody?.root, activeEnemy, nickModel].filter(Boolean)), loose = new Set(throwables.map(t => t.obj));
+  const walk = o => { if (skip.has(o) || loose.has(o)) return; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.frustumCulled && !o.userData.isCollider && o.geometry?.attributes?.position && (o.layers.mask === 1 || o.userData.off1)) {
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const r = o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); if (r > 0 && r < 1.7) TINY.list.push(o); }
+    for (const c of o.children) walk(c); };
+  walk(scene);
+}
+function tinyShow(o, off) { if (!!o.userData.off2 === off) return; o.userData.off2 = off; o.layers.set(off || o.userData.off1 ? 30 : 0); }
+function tinyAll() { if (TINY.list) for (const o of TINY.list) tinyShow(o, false); }   // (the sun's shadow picture needs everything)
+function tinyUpdate(p) {
+  const L = TINY.list; if (!L || renderer.shadowMap.needsUpdate) return;
+  for (let n = Math.ceil(L.length / 3); n--;) { const o = L[TINY.i++ % L.length], b = TINY.s.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld), c = b.center, d = c.distanceTo(p), was = o.userData.off2 ? 0.94 : 1;
+    const his = p.z > 26 && c.x > -13 && c.x < 14 && c.z < -9.5 && c.z > -21.5, home = p.z < 15 && c.x > -6.3 && c.x < 9.4 && c.z > 39.6 && c.z < 51;   // indoors, and you're outside, far off
+    tinyShow(o, d > b.radius * (his || home ? 26 : o.material === GLASS_MAT ? 34 : 230) * was); }
+  TINY.i %= L.length || 1;
+}
+/* Shapes with the same corner written down three times or more (most uploaded models): each corner once, plus a list of
+   which ones make a triangle. Exactly the same picture, for a fraction of the work on the headset. */
+function indexShapes(root) {
+  const done = new Set(); let a = 0, b = 0;
+  root.traverse(o => { const g = o.isMesh && !o.isSkinnedMesh ? o.geometry : null; if (!g || done.has(g)) return; done.add(g);
+    const P = g.attributes.position; if (!P || g.index || g.boundsTree || P.count < 300 || Object.keys(g.morphAttributes).length || g.drawRange.count !== Infinity) return;
+    const names = Object.keys(g.attributes), at = names.map(k => g.attributes[k]); if (at.some(x => x.isInterleavedBufferAttribute || x.isInstancedBufferAttribute || x.usage !== THREE.StaticDrawUsage || x.count !== P.count)) return;
+    const n = P.count, raw = at.map(x => { const bytes = x.array.BYTES_PER_ELEMENT * x.itemSize; return bytes % 4 || x.array.byteOffset % 4 ? null : { w: bytes / 4, u: new Uint32Array(x.array.buffer, x.array.byteOffset, n * bytes / 4) }; }); if (raw.includes(null)) return;
+    let size = 1; while (size < n * 2) size *= 2; const tab = new Int32Array(size).fill(-1), ix = new Uint32Array(n), keep = new Uint32Array(n); let m = 0;
+    for (let i = 0; i < n; i++) { let h = 2166136261; for (const { w, u } of raw) for (let k = 0, e = i * w; k < w; k++) h = Math.imul(h ^ u[e + k], 16777619) ^ (h >>> 13); h = (h ^ (h >>> 16)) & (size - 1);
+      for (;; h = (h + 1) & (size - 1)) { const j = tab[h]; if (j < 0) { tab[h] = m; keep[m] = i; ix[i] = m++; break; }
+        const q = keep[j]; let same = true; for (const { w, u } of raw) { for (let k = 0; k < w; k++) if (u[i * w + k] !== u[q * w + k]) { same = false; break; } if (!same) break; } if (same) { ix[i] = j; break; } } }
+    if (m > n * 0.8) return; a += n; b += m;
+    names.forEach((k, q) => { const x = at[q], s = x.itemSize, arr = new x.array.constructor(m * s); for (let i = 0; i < m; i++) for (let e = 0; e < s; e++) arr[i * s + e] = x.array[keep[i] * s + e]; g.setAttribute(k, new THREE.BufferAttribute(arr, s, x.normalized)); });
+    g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(ix) : ix, 1));
+  });
+  console.log('Corners:', a, '->', b);
+}
+// See-through things with two sides were drawn twice, once for each side. Once is enough for flat glass, grass and shadows.
+// Solid things are drawn nearest first, so what's behind a wall is thrown away before it costs anything.
+const NEAREST = { f: 0, c: new THREE.Vector3(), v: new THREE.Vector3() };
+function nearKey(o) {
+  if (o._nf === NEAREST.f) return o._nk; o._nf = NEAREST.f; const b = o.boundingSphere || o.geometry.boundingSphere; if (!b || !o.frustumCulled) return o._nk = 60;
+  const r = b.radius * o.matrixWorld.getMaxScaleOnAxis(), d = NEAREST.v.copy(b.center).applyMatrix4(o.matrixWorld).distanceTo(NEAREST.c);
+  return o._nk = r > 200 ? 1e5 : r > 22 ? 24 + d * 0.3 : Math.max(0, d - r * 0.6);
+}
+function nearestFirst() { renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || nearKey(a.object) - nearKey(b.object) || a.id - b.id); }
+function drawOnce(root) { root.traverse(o => { for (const m of [o.material].flat()) if (m?.transparent && m.side === THREE.DoubleSide && !m.depthWrite) m.forceSinglePass = true; }); }
+/* The smoother: if the headset can't keep up for a few seconds, take one small step at a time until it can: 72 pictures a
+   second instead of 90 or more, then a little less sharp, then full houses and trees only nearer by. A headset that keeps
+   up never notices it. */
+const SMOOTH = { step: 0, at: 0, n: 0, bad: 0, wait: 0, scale: 1 };
+function smoothReset() { Object.assign(SMOOTH, { step: 0, at: 0, n: 0, bad: 0, wait: performance.now() + 9000, scale: 1 }); TOWN.full = 55; WOOD.full = 62; }
+function smoothStep() {
+  const S = SMOOTH, se = renderer.xr.getSession(), now = performance.now(); if (!se) return;
+  if (S.scale < 1) { const f = renderer.xr.getFrame(), sp = renderer.xr.getReferenceSpace(), po = f && sp && f.getViewerPose(sp); if (po) for (const v of po.views) v.requestViewportScale?.(S.scale); }
+  if (!gameStarted || now < S.wait || document.visibilityState === 'hidden' || (se.visibilityState && se.visibilityState !== 'visible')) { S.at = now; S.n = 0; return; }
+  S.n++; if (now - S.at < 2000) return; const fps = S.n * 1000 / (now - S.at), want = se.frameRate || 72; S.at = now; S.n = 0; S.fps = fps;
+  S.bad = fps < want * 0.88 ? S.bad + 1 : 0; if (S.bad < 2 || S.step >= 4) return; S.bad = 0; S.wait = now + 2500; S.step++;
+  if (S.step === 1) { const list = [...(se.supportedFrameRates || [])]; if (!SET.hz && want > 73 && list.includes(72)) se.updateTargetFrameRate?.(72)?.catch?.(() => {}); else S.step = 2; }
+  if (S.step === 2) S.scale = 0.88; else if (S.step === 3) { TOWN.full = 38; WOOD.full = 42; WOOD.next = 0; WOOD.at.set(1e9, 0, 0); } else if (S.step === 4) S.scale = 0.75;
+  console.log('[smooth] step', S.step, 'at', Math.round(fps), 'of', want);
+}
 function cullSetup(furniture) {
   CULL.near = [furniture.solid, furniture.decor, furniture.wardrobe, cupboardObject].filter(Boolean); CULL.home = [furniture.homeSolid, furniture.homeDecor];
 }
@@ -4778,7 +4866,7 @@ function cullUpdate() {
   if (nearOff !== CULL.nearOff) { CULL.nearOff = nearOff; for (const o of CULL.near) cullSet(o, nearOff); for (const d of drawers) cullSet(d.obj, nearOff); for (const d of drawers) d.shut = null; }
   if (homeOff !== CULL.homeOff) { CULL.homeOff = homeOff; for (const o of CULL.home) cullSet(o, homeOff); }
   if (!nearOff) for (const d of drawers) { const shut = d.cur < 0.01 && d.target < 0.5; if (shut !== d.shut) { d.shut = shut; for (const i of d.obj.userData.items || []) cullSet(i, shut); } }
-  parkedUpdate(_cuP);
+  parkedUpdate(_cuP); tinyUpdate(_cuP);
   const front = _cuP.z > 10;   // from the street side: the windows round the back of the house
   if (front !== CULL.front) { CULL.front = front; for (const e of glassPanes) if (e.sash && e.center.z < -10) { cullSet(e.sash, front); for (const m of e.meshes) cullSet(m, front); } }
   for (const t of throwables) {   // small loose things: only up close (a cup across the street is smaller than a pixel or two)
@@ -6293,14 +6381,17 @@ function animate(now, frame) {
   }
   if (VMENU.open) prevRender(dt);
   shopUpdate(dt); bloodUpdate(dt); if (inXR) turnStep(_xrDt);
-  fpsStep();
+  fpsStep(); if (inXR) smoothStep();
+  NEAREST.f++; NEAREST.c.setFromMatrixPosition(camera.matrixWorld);
   renderer.render(scene,camera);
+  if (SET.fps) { SET_LIVE.info = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; SET_LIVE.ms = (SET_LIVE.ms || 0) * 0.95 + (performance.now() - _frameT0) * 0.05; }
 }
 
 // One bad moment must never freeze the game: without this, a single error in a frame stops every frame after it.
 let frameErrors = 0;
+let _frameT0 = 0;
 function gameFrame(now, frame) {
-  try { animate(now, frame); }
+  _frameT0 = performance.now(); try { animate(now, frame); }
   catch (e) { if (frameErrors++ < 20) console.error('[frame]', e); try { renderer.render(scene, camera); } catch (_) {} }
 }
 $('retryBtn').addEventListener('click',resetGame);
@@ -6311,14 +6402,11 @@ $('retryBtn').addEventListener('click',resetGame);
 const APP_SITE = (q => q.has('gtdebug') && q.get('appsite') || 'https://m9te.github.io/HelloGorilla/')(new URLSearchParams(location.search));   // the app's website, like 'https://NAME.github.io/' (empty: no button)
 const MOVE_OPEN = false;   // true: every player sees the button. false: only the owner and moderators do, to test it first
 function moveOut() {
-  const o = {}, own = '_' + PROFILE.pid; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), m = /^hngt_([A-Za-z_]+?)(_HN-[A-Z0-9]{4}-[A-Z0-9]{4})?$/.exec(k); if (m && m[1] !== 'staffkey' && (!m[2] || m[2] === own)) o[k.slice(5)] = localStorage.getItem(k); } } catch (_) {}
+  const o = {}, own = '_' + PROFILE.pid; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), m = /^hngt_([A-Za-z_]+?)(_HN-[A-Z0-9]{4}-[A-Z0-9]{4})?$/.exec(k); if (m && m[1] !== 'staffkey' && m[1] !== 'micask' && (!m[2] || m[2] === own)) o[k.slice(5)] = localStorage.getItem(k); } } catch (_) {}
   return b64u.enc(_te.encode(JSON.stringify({ v: 1, pid: PROFILE.pid, o })));
 }
-function moveRead(t) {   // null if it isn't a proper save
-  try { if (t.length > 400000) return null; const d = JSON.parse(new TextDecoder().decode(b64u.dec(t))), out = {}; if (d.v !== 1 || !/^HN-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(d.pid) || !d.o || typeof d.o !== 'object') return null;
-    for (const [k, v] of Object.entries(d.o)) { const m = /^([A-Za-z_]+?)(_HN-[A-Z0-9]{4}-[A-Z0-9]{4})?$/.exec(k); if (m && m[1] !== 'staffkey' && (!m[2] || m[2] === '_' + d.pid) && typeof v === 'string' && v.length < 60000) out['hngt_' + k] = v; }
-    out.hngt_pid = d.pid; return { pid: d.pid, name: typeof d.o.name === 'string' && !badName(d.o.name) ? d.o.name.slice(0, 16) : 'Player', out }; } catch (_) { return null; }
-}
+function moveRead(t) { const d = window.hnMoveRead(t); return d && { ...d, name: d.name && !badName(d.name) ? d.name.slice(0, 16) : 'Player' }; }   // (hnMoveRead: at the top of the page)
+const IN_APP = new URLSearchParams(location.search).has('app');
 function moveIn(d) {
   const old = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('hngt_') && k !== 'hngt_staffkey') old.push(k); }
   for (const k of old) localStorage.removeItem(k); for (const k in d.out) localStorage.setItem(k, d.out[k]);
@@ -6330,12 +6418,17 @@ setTimeout(() => {
     if (!d) { done(); say('Move to the app', "That link is broken. Go back to the old game and press the button again."); return; }
     if (SOCIAL.ban && banLeft(SOCIAL.ban) > 0 && d.pid !== PROFILE.pid) { done(); say('Move to the app', 'You are banned here, so you can\'t switch players.'); return; }
     if (d.pid === PROFILE.pid && !d.out['hngt_wallet_' + d.pid]) { done(); return; }
+    if (IN_APP) { done(); setTimeout(() => mpNotice('This app already has a player: ' + PROFILE.name + '. Nothing was moved.'), 6000); return; }   // (a new player was already taken over at the top of the page)
     say('Move ' + d.name + ' here?', d.pid + '. Your ID, name, Keys, cosmetics and badge come with you. This replaces the player saved here.', 'MOVE ME HERE');
     $('moveBtn').addEventListener('click', () => { try { moveIn(d); } catch (_) { $('moveMsg').textContent = 'This browser is not letting the game save. Turn off private browsing and try again.'; return; } sessionStorage.setItem('hngt_moved', '1'); done(); location.reload(); });
     return;
   }
-  if (sessionStorage.getItem('hngt_moved')) { sessionStorage.removeItem('hngt_moved'); say('You moved!', 'Welcome back, ' + PROFILE.name + ' (' + PROFILE.pid + '). Now open the app on this headset.'); return; }
-  let here = ''; try { here = new URL(APP_SITE).origin; } catch (_) {} const dbg = new URLSearchParams(location.search).has('gtdebug'); if (!here || !dbg && (here === location.origin || !MOVE_OPEN && !ROLES[PROFILE.pid])) return;
+  // Hands your player to the installed app (Android's own way to open an app with something in it; it stays on the headset).
+  const toApp = (t, m) => { say(t, m, 'SEND ME TO THE APP'); $('moveBtn').addEventListener('click', () => { location.href = 'intent://' + location.host + location.pathname.replace(/index\.html$/, '') + 'index.html?app=1#move=' + moveOut() + '#Intent;scheme=https;package=com.m9te.hngorilla;S.browser_fallback_url=' + encodeURIComponent(location.origin + location.pathname + '#noapp') + ';end'; }); };
+  if (location.hash === '#noapp') { window.history.replaceState(null, '', location.pathname + location.search); toApp('The app did not open', 'Is Hello Gorilla installed on this headset? Then try once more.'); return; }
+  if (sessionStorage.getItem('hngt_moved')) { sessionStorage.removeItem('hngt_moved'); if (IN_APP) { setTimeout(() => mpNotice('You moved! Welcome back, ' + PROFILE.name + '.'), 6000); return; }
+    toApp('You moved!', 'Welcome back, ' + PROFILE.name + ' (' + PROFILE.pid + '). Close the app if it is open, then press the button to send your player to it.'); return; }
+  let here = ''; try { here = new URL(APP_SITE).origin; } catch (_) {} if (here === location.origin && !IN_APP && PROFILE.named && !new URLSearchParams(location.search).has('gtdebug')) { toApp('Play in the app', 'Send your player (' + PROFILE.pid + ') to the Hello Gorilla app on this headset.'); return; } const dbg = new URLSearchParams(location.search).has('gtdebug'); if (!here || !dbg && (here === location.origin || !MOVE_OPEN && !ROLES[PROFILE.pid])) return;
   say('Move to the app', 'Take your ID, Keys, cosmetics and badge with you. Press this in the Quest Browser.', 'MOVE TO THE APP');
   $('moveBtn').addEventListener('click', () => { if (!window.open(APP_SITE + '#move=' + moveOut(), '_blank')) $('moveMsg').textContent = 'The browser blocked the new tab. Allow pop-ups for this page, then press it again.'; });
 }, 0);
@@ -6365,7 +6458,7 @@ async function startXRSession() {
     const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor','hand-tracking']});
     renderer.xr.setReferenceSpaceType('local-floor');
     if (SET.size !== 1 || SET_LIVE.size) { SET_LIVE.size = true; renderer.xr.setFramebufferScaleFactor(SET.size); }
-    turnReset(); await renderer.xr.setSession(session); turnReset(); SET_LIVE.sharp = false; SET_LIVE.hz = SET_LIVE.hz0 = 0; setApply();
+    turnReset(); await renderer.xr.setSession(session); turnReset(); SET_LIVE.sharp = false; SET_LIVE.hz = SET_LIVE.hz0 = 0; setApply(); smoothReset();
     $('vrBtn').textContent='VR ACTIVE'; $('vrMsg').textContent='';
     LOADVR.placed = false; heightReset();
     session.addEventListener('end',()=>{
@@ -8487,7 +8580,8 @@ const VOICE = { stream: null, muted: localStorage.getItem('gtMute') === '1', ask
 // The microphone starts by itself only if it was allowed before (no permission pop-up in the middle of VR);
 // otherwise the Mic button in the Y menu turns it on.
 async function voiceAutoStart() {
-  try { const st = await navigator.permissions?.query?.({ name: 'microphone' }); if (st && st.state === 'granted') return voiceStart(); } catch (_) {}
+  try { const st = await navigator.permissions?.query?.({ name: 'microphone' }); if (st && st.state === 'granted') return voiceStart();
+    if (st && st.state === 'prompt' && IN_APP && !localStorage.getItem('hngt_micask')) { localStorage.setItem('hngt_micask', '1'); return voiceStart(); } } catch (_) {}   // (the app already asked when it was opened)
   return null;
 }
 async function voiceStart() {
@@ -8497,7 +8591,7 @@ async function voiceStart() {
     VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     voiceSetMuted(VOICE.muted);
     MP.transport?.addStream?.(VOICE.stream);
-  } catch (e) { console.warn('[voice] no microphone', e); mpNotice('No microphone: you can still hear other players.'); }
+  } catch (e) { console.warn('[voice] no microphone', e); mpNotice(`No microphone (${e?.name || 'error'}): you can still hear other players.`); }
   return VOICE.stream;
 }
 function voiceSetMuted(m) {
@@ -8856,7 +8950,7 @@ function enemyTargets() {
 
 // Test hook: drive the locomotion with scripted poses (only with ?gtdebug in the URL).
 if(new URLSearchParams(location.search).has('gtdebug')) {
-  window.__gt = { PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
+  window.__gt = { SMOOTH, TINY, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
     setStarted(v){ gameStarted=v; }, MP, mpJoin, enemyTargets, startGame, setDoorGroup, KEY, drawers, interact, setDrawer, keyTryPickup, unlockBasement, get hideState(){ return hideState; }, get hidden(){ return cupboardHidden; }, playerFeet, playerHead, get hideSpots(){ return hideSpots; } };
 }
 
@@ -8875,7 +8969,7 @@ function loadWorld() {
     buildWorld(models);
     console.log('Wallpapered walls:', dressPlainWalls(houseObject), dressPlainWalls(models.nickyHouse?.scene));
     applyEnvironmentLight(models);
-    splitCrowds();
+    splitCrowds(); indexShapes(scene); drawOnce(scene); tinySetup(); nearestFirst();
     await uploadTextures(scene);
     setLoadProgress(Object.keys(MODEL_PATHS).length, 'Ready!');
     setFredbearMode(false);
