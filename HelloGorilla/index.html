@@ -6396,7 +6396,7 @@ setTimeout(() => {
   if (location.hash === '#noapp') { window.history.replaceState(null, '', location.pathname + location.search); toApp('The app did not open', 'Is Hello Gorilla installed on this headset? Then try once more.'); return; }
   if (sessionStorage.getItem('hngt_moved')) { sessionStorage.removeItem('hngt_moved'); if (IN_APP) { setTimeout(() => mpNotice('You moved! Welcome back, ' + PROFILE.name + '.'), 6000); return; }
     toApp('You moved!', 'Welcome back, ' + PROFILE.name + ' (' + PROFILE.pid + '). Close the app if it is open, then press the button to send your player to it.'); return; }
-  let here = ''; try { here = new URL(APP_SITE).origin; } catch (_) {} if (here === location.origin && !IN_APP && PROFILE.named && !new URLSearchParams(location.search).has('gtdebug')) { toApp('Play in the app', 'Send your player (' + PROFILE.pid + ') to the Hello Gorilla app on this headset.'); return; } const dbg = new URLSearchParams(location.search).has('gtdebug'); if (!here || !dbg && (here === location.origin || !MOVE_OPEN && !ROLES[PROFILE.pid])) return;
+  let here = ''; try { here = new URL(APP_SITE).origin; } catch (_) {} if (here === location.origin && !IN_APP && PROFILE.named && !new URLSearchParams(location.search).has('gtdebug')) { toApp('Play in the app', 'Send your player (' + PROFILE.pid + ') to the Hello Gorilla app on this headset.'); return; } const dbg = new URLSearchParams(location.search).has('gtdebug'); if (!here || !dbg && (here === location.origin || !MOVE_OPEN && !ROLES[PROFILE.pid] && !isTester(PROFILE.pid))) return;
   say('Move to the app', 'Take your ID, Keys, cosmetics and badge with you. Press this in the Quest Browser.', 'MOVE TO THE APP');
   $('moveBtn').addEventListener('click', () => { if (!window.open(APP_SITE + '#move=' + moveOut(), '_blank')) $('moveMsg').textContent = 'The browser blocked the new tab. Allow pop-ups for this page, then press it again.'; });
 }, 0);
@@ -6455,29 +6455,30 @@ let vrSupported = null, playStarting = false;
 // ROLES: player IDs that get a badge on their name (owner, moderator).
 const ROLES = {   // player ID -> role (owner / mod): a badge on their name tag, and the admin badge + stick cosmetics
   'HN-ASTZ-6R6N': 'owner',   // M9TE
+  'HN-XJQZ-XUQV': 'owner',   // M9TE in the app
   'HN-DRC9-U9ZX': 'mod',     // nate
 };
 // Staff keys: each staff member has a secret key (typed in once on the game page). The game checks it with these public
 // halves, so copying someone's player ID isn't enough to get their badge, ban people or read reports.
 const STAFF_PUB = {
   'HN-ASTZ-6R6N': { x: 'lSssTtVNfMcxcy0xQdJ139Az8iTycV4tAItSvkHCJHA', y: 'V15oiCOPjwCxzyCCyqHTfqYnTGY2bK2Rl8RdRB9DiSg' },   // M9TE
-  'HN-DRC9-U9ZX': { x: 'kkoI-8GYbOMCSk7mYWmEC005ZCv5aOpS4G9rwBXntPY', y: 'BixZWUj-mSiHSzvMoTCQAYb8TB04HE_iSliRa1B5JDU' }   // nate
+  'HN-DRC9-U9ZX': { x: 'kkoI-8GYbOMCSk7mYWmEC005ZCv5aOpS4G9rwBXntPY', y: 'BixZWUj-mSiHSzvMoTCQAYb8TB04HE_iSliRa1B5JDU' },   // nate
+  'HN-XJQZ-XUQV': { x: '5V36FG__idXt2MgRPD2GfjS0hBiVeHs-F-hFIBO0Kds', y: 'FIbof_Yi6Ss5v9F2YJX1b0arj5a8rNpVbzEhpahYtHA', code: true }   // M9TE in the app (its key is a 20-digit code)
 };
 const REPORT_BAN_AT = 10;   // this many DIFFERENT players report someone -> they're banned from multiplayer (change it here)
 const REPORT_LIMIT = (q => q.has('gtdebug') && +q.get('repban') || REPORT_BAN_AT)(new URLSearchParams(location.search));   // (tests can lower it)
 const NAME_COOLDOWN_MS = 3 * 24 * 3600 * 1000;
 // Staff names belong to their player IDs: nobody else can take them, whatever the capitals, spacing, _ or numbers-for-letters.
-const STAFF_NAMES = { 'HN-ASTZ-6R6N': 'M9TE', 'HN-DRC9-U9ZX': 'nate' };
+const STAFF_NAMES = { 'HN-ASTZ-6R6N': 'M9TE', 'HN-XJQZ-XUQV': 'M9TE', 'HN-DRC9-U9ZX': 'nate' };
 function nameKeys(n) {
   const raw = String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const look = t => t.replace(/0/g, 'o').replace(/[1l|]/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't').replace(/8/g, 'b');
   const trim = t => t.replace(/\d+$/, '');
   return [look(raw), look(trim(raw)), trim(look(raw))];
 }
-function staffNameOwner(n) {   // the player ID a name belongs to, if it's a staff name
-  const k = new Set(nameKeys(n));
-  for (const [pid, sn] of Object.entries(STAFF_NAMES)) if (nameKeys(sn).some(x => k.has(x))) return pid;
-  return null;
+function staffNameOwner(n, me) {   // the player ID a name belongs to, if it's a staff name (me: this ID, when it's one of theirs)
+  const k = new Set(nameKeys(n)), all = Object.keys(STAFF_NAMES).filter(pid => nameKeys(STAFF_NAMES[pid]).some(x => k.has(x)));
+  return all.includes(me) ? me : all[0] || null;
 }
 // Swear filter for names. The words are stored scrambled (ROT13) so nobody has to read them here. BAD_IN: not allowed
 // anywhere in a name; BAD_WORD: only as a word of its own (so "Bass" or "Dickson" are fine). Stretched letters,
@@ -6504,7 +6505,7 @@ const PROFILE = (() => {
   }
   { const q = new URLSearchParams(location.search), t = q.get('pid') || ''; if (q.has('gtdebug') && q.get('net') === 'local' && /^HN-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(t)) pid = t; }   // tests only: tabs of one browser as different players
   // a copied staff name or a rude one has to be changed
-  return { pid, get named() { const o = staffNameOwner(ls('hngt_name')); return ls('hngt_name_set') === '1' && (!o || o === pid) && !badName(ls('hngt_name')); }, get name() { return ls('hngt_name') || ''; },
+  return { pid, get named() { const o = staffNameOwner(ls('hngt_name'), pid); return ls('hngt_name_set') === '1' && (!o || o === pid) && !badName(ls('hngt_name')); }, get name() { return ls('hngt_name') || ''; },
     get changedAt() { return badName(ls('hngt_name')) ? 0 : +ls('hngt_name_at') || 0; }, save(n, free = false) { set('hngt_name', n); set('hngt_name_set', '1'); set('hngt_name_at', free ? '0' : String(Date.now())); } };   // (free: they may pick a new one right away)
 })();
 const RESERVED = /(owner|admin|moder|\bmod\b|staff|developer|\bdev\b|official)/i;
@@ -6514,7 +6515,7 @@ function checkName(raw) {
   if (!/^[A-Za-z0-9_ ]+$/.test(n)) return [null, 'Only letters, numbers, spaces and _ please.'];
   if (badName(n)) return [null, "That name isn't allowed. Keep it friendly!"];
   if (RESERVED.test(n)) return [null, "That name isn't allowed (it could be mistaken for staff)."];
-  const owner = staffNameOwner(n); if (owner && owner !== PROFILE.pid) return [null, 'That name belongs to ' + (ROLES[owner] === 'owner' ? 'the owner.' : 'a moderator.')];
+  const owner = staffNameOwner(n, PROFILE.pid); if (owner && owner !== PROFILE.pid) return [null, 'That name belongs to ' + (ROLES[owner] === 'owner' ? 'the owner.' : 'a moderator.')];
   return [n, ''];
 }
 function nameWaitText() {
@@ -6628,7 +6629,7 @@ const MP = {
   me: (() => {
     const q = new URLSearchParams(location.search).get('name');
     let name = q || (localStorage.getItem('hngt_name_set') === '1' && localStorage.getItem('hngt_name')) || '';
-    { const o = staffNameOwner(name); if (o && o !== PROFILE.pid || badName(name)) name = ''; }   // not someone else's staff name
+    { const o = staffNameOwner(name, PROFILE.pid); if (o && o !== PROFILE.pid || badName(name)) name = ''; }   // not someone else's staff name
     if (!name) name = 'gorilla' + String(Math.floor(1000 + Math.random() * 90000));   // the default name, until you make your username
     let c = +localStorage.getItem('hngt_color');
     if (!c) { c = new THREE.Color().setHSL(Math.random(), 0.45 + Math.random() * 0.5, 0.32 + Math.random() * 0.33).getHex();   // new here: a colour of their own
@@ -6806,13 +6807,20 @@ function staffPub(pid) {
   if (!STAFF.pubs.has(pid)) STAFF.pubs.set(pid, crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: k.x, y: k.y, ext: true }, _ecdsa, false, ['verify']).catch(() => null));
   return STAFF.pubs.get(pid);
 }
+// A staff key can also be a 20-digit code, so it can be typed on the keypad in VR: the secret is worked out from it (slowly,
+// on purpose, so nobody can try them all).
+async function staffFromCode(c, pid) {
+  const n = String(c || '').replace(/[\s-]/g, ''); if (!/^\d{20}$/.test(n) || !crypto.subtle) return c;
+  const k = await crypto.subtle.importKey('raw', _te.encode(n), 'PBKDF2', false, ['deriveBits']);
+  return b64u.enc(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: _te.encode('hngt-staff|' + pid), iterations: 1e6 }, k, 256));
+}
 async function staffIdOf(d) {   // whose secret key is this? (a staff player ID, or null)
   d = String(d || '').trim(); if (!crypto.subtle || !/^[A-Za-z0-9_-]{43}$/.test(d)) return null;
   for (const pid in STAFF_PUB) try { const k = STAFF_PUB[pid], key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: k.x, y: k.y, d, ext: true }, _ecdsa, false, ['sign']), sig = await crypto.subtle.sign(_sha, key, _te.encode('check')); if (await crypto.subtle.verify(_sha, await staffPub(pid), sig, _te.encode('check'))) return pid; } catch (_) {}
   return null;
 }
 async function staffSetKey(d) {   // true if this is the secret key for your player ID
-  const k = STAFF_PUB[PROFILE.pid]; d = String(d || '').trim();
+  const k = STAFF_PUB[PROFILE.pid]; d = String(await staffFromCode(d, PROFILE.pid) || '').trim();
   if (!k || !crypto.subtle || !/^[A-Za-z0-9_-]{43}$/.test(d)) return false;
   try {
     const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: k.x, y: k.y, d, ext: true }, _ecdsa, false, ['sign']);
@@ -7697,7 +7705,8 @@ function vmDraw() {
     const nReq = Object.keys(SOCIAL.incoming).length;
     vmButton(R, 648, w, h, nReq ? `Friends (${nReq} new)` : 'Friends', () => { VMENU.page = 'friends'; VMENU.fPage = 0; VMENU.note = ''; socProbeAll(); vmDraw(); }, { col: nReq ? '#c0612b' : '#2b5d8a' });
     vmBell();
-    if (VMENU.showId) sub(`${MP.me.name}  ·  ID ${PROFILE.pid}`, 800, UI_INK);
+    if (STAFF_PUB[PROFILE.pid]?.code && !STAFF.ok && !VMENU.showId) vmButton(262, 758, 500, 78, 'Type my staff code', () => vmKeypad('staff'), { col: '#c0612b' });
+    else if (VMENU.showId) sub(`${MP.me.name}  ·  ID ${PROFILE.pid}`, 800, UI_INK);
     else sub(VMENU.note || (VOICE.stream ? 'Voice chat on: players near you hear you.' : 'Voice chat: allow the microphone.'), 800, UI_PENCIL);
     vmButton(60, 852, 270, 78, VMENU.showId ? 'Hide my ID' : 'Show my ID', () => { VMENU.showId = !VMENU.showId; vmDraw(); }, { small: true });
     vmButton(377, 852, 270, 78, 'Settings', () => { VMENU.page = 'settings'; VMENU.setPage = 0; VMENU.note = ''; vmDraw(); }, { col: '#22837a' });
@@ -8093,10 +8102,12 @@ function vmDraw() {
     if (VMENU.note) sub(VMENU.note, 842, UI_RED);
     vmButton(312, 872, 400, 88, 'Back', () => { VMENU.page = T ? T.back : 'me'; VMENU.note = ''; vmDraw(); });
   } else if (VMENU.page === 'keypad') {
-    title(VMENU.kpMode === 'join' ? 'JOIN WITH CODE' : VMENU.kpMode === 'public' ? 'NEW PUBLIC LOBBY' : 'NEW PRIVATE LOBBY');
-    sub(VMENU.kpMode === 'join' ? 'Type the lobby code' : 'Pick a code (4 to 6 digits) to share with friends');
-    g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(262, 200, 500, 110); inkBox(g, 262, 200, 500, 110, UI_INK, 4);
-    g.fillStyle = UI_INK; g.font = `bold 76px ${UI_FONT.type}`; g.fillText(VMENU.code.padEnd(6, '_'), W / 2, 258);
+    const stf = VMENU.kpMode === 'staff', maxN = stf ? 20 : 6;
+    title(stf ? 'STAFF CODE' : VMENU.kpMode === 'join' ? 'JOIN WITH CODE' : VMENU.kpMode === 'public' ? 'NEW PUBLIC LOBBY' : 'NEW PRIVATE LOBBY');
+    sub(stf ? 'Type your secret 20-digit code. Only once on this headset.' : VMENU.kpMode === 'join' ? 'Type the lobby code' : 'Pick a code (4 to 6 digits) to share with friends');
+    { const x = stf ? 60 : 262, w = stf ? 904 : 500; g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(x, 200, w, 110); inkBox(g, x, 200, w, 110, UI_INK, 4); }
+    g.fillStyle = UI_INK; if (stf) fitText(g, VMENU.code.padEnd(20, '_').replace(/(.{4})(?=.)/g, '$1 '), W / 2, 258, 860, 60, UI_FONT.type, 'bold');
+    else { g.font = `bold 76px ${UI_FONT.type}`; g.fillText(VMENU.code.padEnd(6, '_'), W / 2, 258); }
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'OK'];
     const priv = VMENU.kpMode === 'private', kh = priv ? 94 : 116;
     const O = VMENU.kpOpt ||= { noReset: false, peace: false }, opt = (x, label, on, act) => vmButton(x, 326, 298, 78, label, () => { act(); vmDraw(); }, { col: on ? '#2e7d46' : '#7a7266', small: true });
@@ -8106,12 +8117,12 @@ function vmDraw() {
       const cx = 262 + (i % 3) * 172, cy = priv ? 418 + Math.floor(i / 3) * 102 : 340 + Math.floor(i / 3) * 132;
       vmButton(cx, cy, 156, kh, k, () => {
         if (k === 'DEL') VMENU.code = VMENU.code.slice(0, -1);
-        else if (k === 'OK') { if (VMENU.code.length >= 4) vmKeypadOk(); else VMENU.note = 'At least 4 digits'; }
-        else if (VMENU.code.length < 6) VMENU.code += k;
+        else if (k === 'OK') { if (stf) return vmStaffOk(); if (VMENU.code.length >= 4) vmKeypadOk(); else VMENU.note = 'At least 4 digits'; }
+        else if (VMENU.code.length < maxN) VMENU.code += k;
         vmDraw();
       }, { col: k === 'OK' ? '#2e6b3c' : k === 'DEL' ? UI_RED : null, big: true });
     });
-    vmButton(312, 880, 400, 96, 'Back', () => { VMENU.page = 'main'; VMENU.note = ''; vmDraw(); });
+    vmButton(312, 880, 400, 96, 'Back', () => { VMENU.page = 'main'; VMENU.code = ''; VMENU.note = ''; vmDraw(); });
     if (VMENU.note) sub(VMENU.note, priv ? 846 : 832, priv && /Neighbor|Fredbear|map/.test(VMENU.note) ? '#2e6b3c' : UI_RED);
   } else if (VMENU.page === 'colour') {
     title('Skin colour'); sub('Only your fur changes: face and belly stay the same');
@@ -8173,8 +8184,14 @@ function vmApplyColour() {
 function vmRound(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function vmKeypad(mode) {
   VMENU.page = 'keypad'; VMENU.kpMode = mode; VMENU.kpFred = false; VMENU.kpOpt = null; VMENU.note = '';
-  VMENU.code = mode === 'join' ? '' : String(1000 + Math.floor(Math.random() * 9000));
+  VMENU.code = mode === 'join' || mode === 'staff' ? '' : String(1000 + Math.floor(Math.random() * 9000));
   vmDraw();
+}
+async function vmStaffOk() {   // the staff code: checked against the public half in STAFF_PUB, then kept on this headset
+  if (VMENU.code.length < 20) { VMENU.note = `${20 - VMENU.code.length} more digits`; vmDraw(); return; }
+  VMENU.note = 'Checking...'; vmDraw(); const ok = await staffSetKey(VMENU.code);
+  if (ok) { VMENU.code = ''; VMENU.page = 'main'; VMENU.note = 'Staff code OK: your badge and the mod menu are on.'; staffProve(); }
+  else VMENU.note = "That isn't the code for your ID."; vmDraw();
 }
 function vmKeypadOk() {
   const code = VMENU.code, mode = VMENU.kpMode;
@@ -8382,7 +8399,9 @@ function bloodPeer(p) {   // someone else was caught
 /* ---------- titles: a line above your name ----------
    TITLES belong to one player ID. Others are given by the owner or a moderator, signed with their key, so nobody can
    make one up; they're kept on your device and shown to everyone you meet. */
-const TITLES = { 'HN-2682-PUA3': 'First Man' };   // the first person who ever joined the game
+const TITLES = { 'HN-2682-PUA3': 'First Man',   // the first person who ever joined the game
+  'HN-EHJD-QTGG': 'Tester' };   // tests the app: a green badge, no mod powers
+const isTester = pid => TITLES[pid] === 'Tester';
 const TITLE = { mine: socLoad('title', null) };   // { x: text ('' = none), ts, sig }
 const titleClean = x => { const t = String(x || '').replace(/[^A-Za-z0-9 !?'&_-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18); return badName(t.replace(/[^A-Za-z0-9 ]/g, '')) || !ROLES[PROFILE.pid] && RESERVED.test(t) ? '' : t; };
 const myTitle = () => TITLE.mine ? TITLE.mine.x : TITLES[PROFILE.pid] || '';
@@ -8740,28 +8759,29 @@ const mpRole = p => p.staff && (!p.hb || STAFF.ok) ? p.staff : null;
 function mpShownName(p) {
   const same = n => String(n || '').toLowerCase() === String(p.name || '').toLowerCase();
   const dup = same(MP.me.name) || [...MP.peers.values()].some(q => q !== p && same(q.name) && (q.firstSeen || 0) < (p.firstSeen || 0));
-  const role = mpRole(p), tail = p.pid ? p.pid.slice(-4) : String(p.id).slice(-4), owner = staffNameOwner(p.name);
+  const role = mpRole(p), tail = p.pid ? p.pid.slice(-4) : String(p.id).slice(-4), owner = staffNameOwner(p.name, p.pid);
   if (owner && owner !== p.pid) return 'Player ' + tail;   // someone copying a staff name: they don't get to show it
   return (role === 'owner' ? '★ OWNER · ' : role ? 'MOD · ' : '') + p.name + (dup ? ' #' + tail : '');
 }
 function mpRefreshTags() { for (const q of MP.peers.values()) { const t = mpShownName(q); if (t !== q.shown) mpNameTag(q); } }
-const TAG_ICONS = {   // little pixel pictures: a crown for the owner, a shield for moderators
+const TAG_ICONS = {   // little pixel pictures: a crown for the owner, a shield for moderators, a tick for testers
+  tester: ['.......1', '......11', '1....11.', '11..11..', '.1111...', '..11....', '........'],
   owner: ['1...1...1', '11.111.11', '111111111', '111111111', '111111111', '.........', '111111111'],
   mod: ['1111111', '1111111', '1111111', '1111111', '.11111.', '..111..', '...1...'] };
 function mpNameTag(p) {   // the name floating over a player: pixel letters with a dark edge, nothing behind them
   const role = mpRole(p), key = role ? (role === 'owner' ? 'owner' : 'mod') : ''; p.shown = mpShownName(p);
-  const title = p.title || '', id = MOD.showIds && STAFF.ok && p.pid || '', up = title && key ? 58 : 0;   // extra lines: a title over the staff icon, the player ID under the name (mod menu)
+  const title = p.title || '', id = MOD.showIds && STAFF.ok && p.pid || '', badge = key || (title === 'Tester' && isTester(p.pid) ? 'tester' : ''), up = title && key ? 58 : 0;   // extra lines: a title over the staff icon, the player ID under the name (mod menu)
   const c = document.createElement('canvas'), W = c.width = 800, H = c.height = 160 + up + (id ? 44 : 0), g = c.getContext('2d'), col = key === 'owner' ? '#ffd23f' : key ? '#7cc8ff' : '#ffffff';
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#15171d';
   const put = (t, x, y, size, maxW) => { let z = size; g.font = `${z}px ${UI_FONT.pixel}`; while (z > 20 && g.measureText(t).width > maxW) { z -= 2; g.font = `${z}px ${UI_FONT.pixel}`; } g.lineWidth = z * 0.22; g.strokeText(t, x, y); g.fillText(t, x, y); };
   if (id) { g.fillStyle = '#c9d3dc'; put(id, W / 2, 182 + up, 30, W - 24); }
   g.translate(0, up); g.fillStyle = col; put(p.shown.replace(/^(★ OWNER|MOD) · /, ''), W / 2, 114, 60, W - 24);
-  if (title) { g.fillStyle = '#ffb347'; put(title, W / 2, key ? -14 : 42, 36, W - 24); }
-  if (key) {
-    const label = key === 'owner' ? 'OWNER' : 'MOD', B = TAG_ICONS[key], px = 5, iw = B[0].length * px; g.font = `30px ${UI_FONT.pixel}`;
+  if (title && badge !== 'tester') { g.fillStyle = '#ffb347'; put(title, W / 2, key ? -14 : 42, 36, W - 24); }
+  if (badge) {
+    const label = badge === 'tester' ? 'TESTER' : key === 'owner' ? 'OWNER' : 'MOD', B = TAG_ICONS[badge], px = 5, iw = B[0].length * px; g.font = `30px ${UI_FONT.pixel}`;
     const tw = g.measureText(label).width, x0 = Math.round(W / 2 - (iw + 14 + tw) / 2), y0 = 20;
-    for (const [e, cc] of [[5, '#15171d'], [0, col]]) { g.fillStyle = cc; B.forEach((r, y) => [...r].forEach((b, x) => { if (b === '1') g.fillRect(x0 + x * px - e, y0 + y * px - e, px + e * 2, px + e * 2); })); }
-    g.fillStyle = col; put(label, x0 + iw + 14 + tw / 2, 42, 30, 300);
+    const bc = badge === 'tester' ? '#7dff9a' : col; for (const [e, cc] of [[5, '#15171d'], [0, bc]]) { g.fillStyle = cc; B.forEach((r, y) => [...r].forEach((b, x) => { if (b === '1') g.fillRect(x0 + x * px - e, y0 + y * px - e, px + e * 2, px + e * 2); })); }
+    g.fillStyle = bc; put(label, x0 + iw + 14 + tw / 2, 42, 30, 300);
   }
   const size = sp => { sp.scale.set(1.15, 1.15 * H / W, 1); sp.center.set(0.5, (0.3 * 160 + (id ? 44 : 0)) / H); };
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
