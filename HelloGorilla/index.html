@@ -971,7 +971,7 @@ function fpsStep() {
   if (!L.sprite) { const c = document.createElement('canvas'); c.width = 256; c.height = 96; L.g = c.getContext('2d'); L.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, transparent: true, toneMapped: false })); L.sprite.renderOrder = 21; L.sprite.scale.set(0.15, 0.056, 1); L.sprite.position.set(0.24, 0.2, -1); camera.add(L.sprite); }
   const se = renderer.xr.getSession?.(), want = Math.round(se?.frameRate || 72), I = L.info || { calls: 0, triangles: 0 };
   L.g.clearRect(0, 0, 256, 96); L.g.fillStyle = 'rgba(0,0,0,0.55)'; L.g.fillRect(0, 0, 256, 96); L.g.fillStyle = n >= want * 0.95 ? '#8df08a' : n >= want * 0.7 ? '#ffe28a' : '#ff8f80'; L.g.textAlign = 'center'; L.g.textBaseline = 'middle';
-  L.g.font = 'bold 46px monospace'; L.g.fillText(n + '/' + want, 128, 32); L.g.font = '22px monospace'; L.g.fillText(`${(L.ms || 0).toFixed(1)}ms ${I.calls} ${Math.round(I.triangles / 1000)}k s${SMOOTH.step}`, 128, 74);
+  L.g.font = 'bold 46px monospace'; L.g.fillText(n + '/' + want, 128, 32); L.g.font = '22px monospace'; L.g.fillText(`${(L.ms || 0).toFixed(1)}ms ${I.calls} ${Math.round(I.triangles / 1000)}k`, 128, 74);
   L.sprite.material.map.needsUpdate = true; L.sprite.visible = true;
 }
 function tapFeedback(hand, speed) {
@@ -1358,6 +1358,8 @@ function reportError(err) {
   $('error').textContent = 'Could not load the models. Make sure you extracted the complete ZIP and opened this page through a local web server.\n\n' + (err?.message || String(err));
   $('loadlabel').textContent = 'Model loading failed';
 }
+// Draws a picture on the side (tree cards and so on). VR is switched off for it: it can already be running while the world loads.
+function drawAside(sc, cam) { const on = renderer.xr.enabled; renderer.xr.enabled = false; try { renderer.render(sc, cam); } finally { renderer.xr.enabled = on; } }
 function makeRenderer() {
   renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
@@ -1539,7 +1541,7 @@ function bakeClouds() {
         float w = wo(vUv * 9.0, 9.0) * 0.6 + wo(vUv * 20.0, 20.0) * 0.27 + wo(vUv * 44.0, 44.0) * 0.13;   // round, puffy edges
         gl_FragColor = vec4(vec3(clamp(0.5 + v * 0.95 + (w - 0.55) * 0.55, 0.0, 1.0)), 1.0); }` }));
   const sc = new THREE.Scene(); quad.frustumCulled = false; sc.add(quad);
-  const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(sc, new THREE.Camera()); renderer.setRenderTarget(was);
+  const was = renderer.getRenderTarget(); renderer.setRenderTarget(rt); drawAside(sc, new THREE.Camera()); renderer.setRenderTarget(was);
   quad.geometry.dispose(); quad.material.dispose();
   return rt.texture;
 }
@@ -3396,7 +3398,7 @@ function hillTown(kinds, heights, farGeo) {
     t.traverse(o => { if (!o.isMesh) return; const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); sc.add(new THREE.Mesh(g, o.material)); const im = new THREE.InstancedMesh(g, o.material, 60); im.count = 0; im.frustumCulled = false; im.userData.k = k; im.setColorAt(0, new THREE.Color(1, 1, 1)); TOWN.real.push(im); scene.add(im); });
     sc.add(new THREE.HemisphereLight(0xc48dc9, 0xc47541, 1.2)); const l = new THREE.DirectionalLight(0xffdbb3, 5); sc.add(l);
     const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h, 0, 0.01, w * 4);
-    for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; cam.position.set(Math.sin(a) * w * 2, 0, Math.cos(a) * w * 2); cam.lookAt(0, 0, 0); l.position.set(Math.sin(a - 0.5), 0.8, Math.cos(a - 0.5)); rt.viewport.set(i * CW, k * CH, CW, CH); rt.scissor.copy(rt.viewport); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(sc, cam); }
+    for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2; cam.position.set(Math.sin(a) * w * 2, 0, Math.cos(a) * w * 2); cam.lookAt(0, 0, 0); l.position.set(Math.sin(a - 0.5), 0.8, Math.cos(a - 0.5)); rt.viewport.set(i * CW, k * CH, CW, CH); rt.scissor.copy(rt.viewport); rt.scissorTest = true; renderer.setRenderTarget(rt); drawAside(sc, cam); }
     const [g, map] = farGeo[k], im = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide }), TOWN.all.length); im.count = 0; im.frustumCulled = false; im.setColorAt(0, new THREE.Color(1, 1, 1)); TOWN.far.push(im); scene.add(im);
   });
   rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); renderer.setRenderTarget(was); renderer.setClearColor(cc, ca);
@@ -3425,7 +3427,7 @@ function farWoods(parts) {
   sc.add(new THREE.HemisphereLight(0xc48dc9, 0xc47541, 1.2)); const l = new THREE.DirectionalLight(0xffdbb3, 5.4); l.position.set(-0.4, 0.8, 1); sc.add(l);
   const c = b.getCenter(new THREE.Vector3()), S = b.getSize(new THREE.Vector3()), w = Math.max(S.x, S.z) * 1.02, h = S.y * 1.02, cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 1, 200); cam.position.set(c.x, c.y, c.z + 90); cam.lookAt(c);
   const rt = new THREE.WebGLRenderTarget(256, 384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); const was = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
-  renderer.setClearColor(0x4a4a14, 0); renderer.setRenderTarget(rt); renderer.clear(); renderer.render(sc, cam); renderer.setRenderTarget(was); renderer.setClearColor(cc, ca);
+  renderer.setClearColor(0x4a4a14, 0); renderer.setRenderTarget(rt); renderer.clear(); drawAside(sc, cam); renderer.setRenderTarget(was); renderer.setClearColor(cc, ca);
   const card = new THREE.PlaneGeometry(w, h); card.translate(c.x, c.y, c.z); const geo = mergeGeometries([card, card.clone().rotateY(Math.PI / 2)]), mat = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xe4e4e4, alphaTest: 0.45, side: THREE.DoubleSide }); WOOD.mats.push(mat);
   const R = seeded(8), N = 1500, im = new THREE.InstancedMesh(geo, mat, N + 200), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color(); let n = 0;
   const plant = (x, z, k) => { im.setMatrixAt(n, m4.compose(new THREE.Vector3(x, YARD_Y + hillHeight(x, z) - 0.4, z), q.setFromAxisAngle(up, R() * 3), new THREE.Vector3(k, k, k))); im.setColorAt(n++, col.setHSL(0.13 + R() * 0.05, 0.25, 0.78 + R() * 0.16)); };
@@ -3441,11 +3443,11 @@ function farWoods(parts) {
   WOOD.card = new THREE.InstancedMesh(geo, mat, Math.max(1, WOOD.all.length)); WOOD.card.frustumCulled = false; WOOD.card.count = 0; scene.add(WOOD.card);
 }
 // Trees near you are the real model; further off, the picture cards (you can't tell from there).
-const WOOD = { full: 62, all: [], real: [], card: null, mats: [], at: new THREE.Vector3(1e9, 0, 0), next: 0 };
+const WOOD = { all: [], real: [], card: null, mats: [], at: new THREE.Vector3(1e9, 0, 0), next: 0 };
 function treeLod(first = false) {
   if (!first && (elapsed < WOOD.next || !WOOD.card)) return; if (!first) WOOD.next = elapsed + 0.4;
   playerHeadSafe(_wdP, first); if (!first && _wdP.distanceTo(WOOD.at) < 3) return; WOOD.at.copy(_wdP);
-  let n = 0, c = 0; WOOD.list = []; WOOD.key = null; for (const t of WOOD.all) if (first ? t.cast : Math.hypot(t.x - _wdP.x, t.z - _wdP.z) < (t.near ? WOOD.full : Math.min(45, WOOD.full))) { WOOD.list.push(t); for (const im of WOOD.real) im.setMatrixAt(n, t.m); n++; } else if (WOOD.card) WOOD.card.setMatrixAt(c++, t.m);
+  let n = 0, c = 0; WOOD.list = []; WOOD.key = null; for (const t of WOOD.all) if (first ? t.cast : Math.hypot(t.x - _wdP.x, t.z - _wdP.z) < (t.near ? 80 : 45)) { WOOD.list.push(t); for (const im of WOOD.real) im.setMatrixAt(n, t.m); n++; } else if (WOOD.card) WOOD.card.setMatrixAt(c++, t.m);
   for (const im of WOOD.real) { im.count = n; im.instanceMatrix.needsUpdate = true; } if (WOOD.card) { WOOD.card.count = c; WOOD.card.instanceMatrix.needsUpdate = true; } if (!first) townLod(_wdP);
 }
 // Is this spot (r wide) roughly in front of you? Only used in VR; wider than any headset sees, so quick turns are fine.
@@ -3472,7 +3474,7 @@ function splitCrowds(cell = 52) {
   }
   console.log('Split', todo.length, 'big groups into', made);
 }
-function shadowsAgain() { tinyAll(); treeLod(true); WOOD.at.set(1e9, 0, 0); WOOD.next = elapsed + 0.1; renderer.shadowMap.needsUpdate = true; }   // drawn once more, with every tree there
+function shadowsAgain() { treeLod(true); WOOD.at.set(1e9, 0, 0); WOOD.next = elapsed + 0.1; renderer.shadowMap.needsUpdate = true; }   // drawn once more, with every tree there
 const _wdP = new THREE.Vector3(); function playerHeadSafe(v, first) { if (first) v.set(0, 0, 14); else playerHead(v); }
 function addTrees(treeScene) {
   const list = [...TREES, ...STREET_TREES, ...roadTreeRows().filter(([x, z]) => treeSpotFree(x, z))];
@@ -4759,27 +4761,8 @@ function updateTraps(dt) {
    through its windows, and the things inside a closed drawer only when it's open. Drawing layers are
    used (not .visible), so nothing else in the game notices. */
 const CULL = { at: 0, near: null, home: null, nearOff: null, homeOff: null, tiny: new Map() };
-function cullSet(o, off) { o.traverse(m => { if ((m.isMesh || m.isLine || m.isSprite) && !m.userData.isCollider) { m.userData.off1 = off; m.layers.set(off || m.userData.off2 ? 30 : 0);   // no camera draws layer 30
+function cullSet(o, off) { o.traverse(m => { if ((m.isMesh || m.isLine || m.isSprite) && !m.userData.isCollider) { m.userData.off1 = off; m.layers.set(off ? 30 : 0);   // no camera draws layer 30
   } }); }
-// Things too small to see from where you are (a door hinge across the street), and the small things inside a house you're
-// far from, aren't drawn. Looked at a few times a second, a part of the list at a time.
-const TINY = { list: null, i: 0, v: new THREE.Vector3(), s: new THREE.Sphere() };
-function tinySetup() {
-  TINY.list = []; const skip = new Set([camera, playerRig, gorillaBody?.root, activeEnemy, nickModel].filter(Boolean)), loose = new Set(throwables.map(t => t.obj));
-  const walk = o => { if (skip.has(o) || loose.has(o)) return; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.frustumCulled && !o.userData.isCollider && o.geometry?.attributes?.position && (o.layers.mask === 1 || o.userData.off1)) {
-      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const r = o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis(); if (r > 0 && r < 1.7) TINY.list.push(o); }
-    for (const c of o.children) walk(c); };
-  walk(scene);
-}
-function tinyShow(o, off) { if (!!o.userData.off2 === off) return; o.userData.off2 = off; o.layers.set(off || o.userData.off1 ? 30 : 0); }
-function tinyAll() { if (TINY.list) for (const o of TINY.list) tinyShow(o, false); }   // (the sun's shadow picture needs everything)
-function tinyUpdate(p) {
-  const L = TINY.list; if (!L || renderer.shadowMap.needsUpdate) return;
-  for (let n = Math.ceil(L.length / 3); n--;) { const o = L[TINY.i++ % L.length], b = TINY.s.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld), c = b.center, d = c.distanceTo(p), was = o.userData.off2 ? 0.94 : 1;
-    const his = p.z > 26 && c.x > -13 && c.x < 14 && c.z < -9.5 && c.z > -21.5, home = p.z < 15 && c.x > -6.3 && c.x < 9.4 && c.z > 39.6 && c.z < 51;   // indoors, and you're outside, far off
-    tinyShow(o, d > b.radius * (his || home ? 26 : o.material === GLASS_MAT ? 34 : 230) * was); }
-  TINY.i %= L.length || 1;
-}
 /* Shapes with the same corner written down three times or more (most uploaded models): each corner once, plus a list of
    which ones make a triangle. Exactly the same picture, for a fraction of the work on the headset. */
 function indexShapes(root) {
@@ -4808,21 +4791,6 @@ function nearKey(o) {
 }
 function nearestFirst() { renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || nearKey(a.object) - nearKey(b.object) || a.id - b.id); }
 function drawOnce(root) { root.traverse(o => { for (const m of [o.material].flat()) if (m?.transparent && m.side === THREE.DoubleSide && !m.depthWrite) m.forceSinglePass = true; }); }
-/* The smoother: if the headset can't keep up for a few seconds, take one small step at a time until it can: 72 pictures a
-   second instead of 90 or more, then a little less sharp, then full houses and trees only nearer by. A headset that keeps
-   up never notices it. */
-const SMOOTH = { step: 0, at: 0, n: 0, bad: 0, wait: 0, scale: 1 };
-function smoothReset() { Object.assign(SMOOTH, { step: 0, at: 0, n: 0, bad: 0, wait: performance.now() + 9000, scale: 1 }); TOWN.full = 55; WOOD.full = 62; }
-function smoothStep() {
-  const S = SMOOTH, se = renderer.xr.getSession(), now = performance.now(); if (!se) return;
-  if (S.scale < 1) { const f = renderer.xr.getFrame(), sp = renderer.xr.getReferenceSpace(), po = f && sp && f.getViewerPose(sp); if (po) for (const v of po.views) v.requestViewportScale?.(S.scale); }
-  if (!gameStarted || now < S.wait || document.visibilityState === 'hidden' || (se.visibilityState && se.visibilityState !== 'visible')) { S.at = now; S.n = 0; return; }
-  S.n++; if (now - S.at < 2000) return; const fps = S.n * 1000 / (now - S.at), want = se.frameRate || 72; S.at = now; S.n = 0; S.fps = fps;
-  S.bad = fps < want * 0.88 ? S.bad + 1 : 0; if (S.bad < 2 || S.step >= 4) return; S.bad = 0; S.wait = now + 2500; S.step++;
-  if (S.step === 1) { const list = [...(se.supportedFrameRates || [])]; if (!SET.hz && want > 73 && list.includes(72)) se.updateTargetFrameRate?.(72)?.catch?.(() => {}); else S.step = 2; }
-  if (S.step === 2) S.scale = 0.88; else if (S.step === 3) { TOWN.full = 38; WOOD.full = 42; WOOD.next = 0; WOOD.at.set(1e9, 0, 0); } else if (S.step === 4) S.scale = 0.75;
-  console.log('[smooth] step', S.step, 'at', Math.round(fps), 'of', want);
-}
 function cullSetup(furniture) {
   CULL.near = [furniture.solid, furniture.decor, furniture.wardrobe, cupboardObject].filter(Boolean); CULL.home = [furniture.homeSolid, furniture.homeDecor];
 }
@@ -4866,7 +4834,7 @@ function cullUpdate() {
   if (nearOff !== CULL.nearOff) { CULL.nearOff = nearOff; for (const o of CULL.near) cullSet(o, nearOff); for (const d of drawers) cullSet(d.obj, nearOff); for (const d of drawers) d.shut = null; }
   if (homeOff !== CULL.homeOff) { CULL.homeOff = homeOff; for (const o of CULL.home) cullSet(o, homeOff); }
   if (!nearOff) for (const d of drawers) { const shut = d.cur < 0.01 && d.target < 0.5; if (shut !== d.shut) { d.shut = shut; for (const i of d.obj.userData.items || []) cullSet(i, shut); } }
-  parkedUpdate(_cuP); tinyUpdate(_cuP);
+  parkedUpdate(_cuP);
   const front = _cuP.z > 10;   // from the street side: the windows round the back of the house
   if (front !== CULL.front) { CULL.front = front; for (const e of glassPanes) if (e.sash && e.center.z < -10) { cullSet(e.sash, front); for (const m of e.meshes) cullSet(m, front); } }
   for (const t of throwables) {   // small loose things: only up close (a cup across the street is smaller than a pixel or two)
@@ -6381,7 +6349,7 @@ function animate(now, frame) {
   }
   if (VMENU.open) prevRender(dt);
   shopUpdate(dt); bloodUpdate(dt); if (inXR) turnStep(_xrDt);
-  fpsStep(); if (inXR) smoothStep();
+  fpsStep();
   NEAREST.f++; NEAREST.c.setFromMatrixPosition(camera.matrixWorld);
   renderer.render(scene,camera);
   if (SET.fps) { SET_LIVE.info = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; SET_LIVE.ms = (SET_LIVE.ms || 0) * 0.95 + (performance.now() - _frameT0) * 0.05; }
@@ -6458,7 +6426,7 @@ async function startXRSession() {
     const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor','hand-tracking']});
     renderer.xr.setReferenceSpaceType('local-floor');
     if (SET.size !== 1 || SET_LIVE.size) { SET_LIVE.size = true; renderer.xr.setFramebufferScaleFactor(SET.size); }
-    turnReset(); await renderer.xr.setSession(session); turnReset(); SET_LIVE.sharp = false; SET_LIVE.hz = SET_LIVE.hz0 = 0; setApply(); smoothReset();
+    turnReset(); await renderer.xr.setSession(session); turnReset(); SET_LIVE.sharp = false; SET_LIVE.hz = SET_LIVE.hz0 = 0; setApply();
     $('vrBtn').textContent='VR ACTIVE'; $('vrMsg').textContent='';
     LOADVR.placed = false; heightReset();
     session.addEventListener('end',()=>{
@@ -8950,7 +8918,7 @@ function enemyTargets() {
 
 // Test hook: drive the locomotion with scripted poses (only with ?gtdebug in the URL).
 if(new URLSearchParams(location.search).has('gtdebug')) {
-  window.__gt = { SMOOTH, TINY, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
+  window.__gt = { get frameNow(){ return frameNow; }, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
     setStarted(v){ gameStarted=v; }, MP, mpJoin, enemyTargets, startGame, setDoorGroup, KEY, drawers, interact, setDrawer, keyTryPickup, unlockBasement, get hideState(){ return hideState; }, get hidden(){ return cupboardHidden; }, playerFeet, playerHead, get hideSpots(){ return hideSpots; } };
 }
 
@@ -8969,26 +8937,31 @@ function loadWorld() {
     buildWorld(models);
     console.log('Wallpapered walls:', dressPlainWalls(houseObject), dressPlainWalls(models.nickyHouse?.scene));
     applyEnvironmentLight(models);
-    splitCrowds(); indexShapes(scene); drawOnce(scene); tinySetup(); nearestFirst();
+    splitCrowds(); indexShapes(scene); drawOnce(scene); nearestFirst();
     await uploadTextures(scene);
     setLoadProgress(Object.keys(MODEL_PATHS).length, 'Ready!');
     setFredbearMode(false);
     for (const d of doors) d.startOpen = d.target > 0.5;   // how every door starts (restored when you're caught alone)
     worldReady = true;
     socInboxOpen(); setTimeout(() => { if (SOCIAL.repq.length) repDeliver(); banDeliver(); }, 4000);
-    renderer.setAnimationLoop(gameFrame);
+    frameNow = gameFrame;
     window.__ready = true;
   })();
   worldLoading.catch(reportError);
   return worldLoading;
 }
+// The one loop of the game, started once. Starting it again while VR is on (the world finishes loading after an app has gone
+// into VR) also starts the browser's own flat-screen loop: every other picture was then drawn with an old head position, so
+// the view juddered while everything in the world moved smoothly. In VR only the headset's own frames count.
+let frameNow = loadingFrame;
+function everyFrame(now, frame) { if (renderer.xr.isPresenting && !frame) return; frameNow(now, frame); }
 async function boot(){
   try {
     setupScene(); setApply(); watchGraphics();
     makeEnvironment();   // before any VR session (see makeEnvironment)
     setupLoadPanel();
     $('loading').style.display = 'none'; $('start').style.display = 'flex';
-    renderer.setAnimationLoop(loadingFrame);
+    renderer.setAnimationLoop(everyFrame);
     checkVrAvailability();
     window.__booted = true;
     if (new URLSearchParams(location.search).has('gtdebug')) loadWorld();

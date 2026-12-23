@@ -692,6 +692,6 @@ THE NEIGHBOURHOOD (update)
 FASTER (update)
   - models_fast/ holds the same models as models/ with their pictures in the headset's own format: same size, about a quarter
     of the memory. basis/ is the small unpacker for them (Basis Universal, Apache 2.0). Keep both folders with the game.
-  - Things too small or too far to see aren't drawn, and the nearest things are drawn first.
-  - If a headset can't keep up, the game lowers its own settings a little by itself until it can.
+  - The nearest things are drawn first. Nothing is hidden or shortened for speed.
+  - In VR only the headset's own frames are drawn (before, a second loop with an old head position made the view judder).
   - Y menu > Settings > the FPS box shows: pictures per second / what the headset wants, then work per picture.
