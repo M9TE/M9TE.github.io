@@ -5440,7 +5440,7 @@ function applyEnvironmentLight(models) {
 // Everyone gets the main-city cosmetics. The yellow sun hat and the Early Access badge are for anyone who
 // plays while EARLY_ACCESS is on (they keep them after). The admin badge and stick are for player IDs in
 // ROLES (owner / moderators) only - other players' games also refuse to show them on anyone else.
-const EARLY_ACCESS = true;   // set to false for the full release: nobody new gets the early-access items
+const EARLY_ACCESS = location.hostname !== 'm9te.github.io' && location.hostname !== '127.0.0.2';   // the app's website never hands out the badge (players who move bring theirs); 127.0.0.2 is for testing that   // set to false for the full release: nobody new gets the early-access items
 try { if (EARLY_ACCESS) localStorage.setItem('hngt_early', '1'); } catch (_) {}
 const COS_SLOTS = [['hat', 'Hats'], ['face', 'Face'], ['neck', 'Ties'], ['pin', 'Pins'], ['hand', 'Hands']];
 const COS_LIST = [   // [model node, slot, label, who can have it]
@@ -6308,7 +6308,8 @@ $('retryBtn').addEventListener('click',resetGame);
    A browser keeps your player ID, name, Keys, cosmetics, badge, friends (and a ban) per website, and the app is on its
    own website. The old website shows a button that opens the new one with all of it in the part of the address after
    the #, which browsers never send to any server. The new one asks first, then saves it. A staff key is never put in it. */
-const APP_SITE = (q => q.has('gtdebug') && q.get('appsite') || '')(new URLSearchParams(location.search));   // the app's website, like 'https://NAME.github.io/' (empty: no button)
+const APP_SITE = (q => q.has('gtdebug') && q.get('appsite') || 'https://m9te.github.io/HelloGorilla/')(new URLSearchParams(location.search));   // the app's website, like 'https://NAME.github.io/' (empty: no button)
+const MOVE_OPEN = false;   // true: every player sees the button. false: only the owner and moderators do, to test it first
 function moveOut() {
   const o = {}, own = '_' + PROFILE.pid; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), m = /^hngt_([A-Za-z_]+?)(_HN-[A-Z0-9]{4}-[A-Z0-9]{4})?$/.exec(k); if (m && m[1] !== 'staffkey' && (!m[2] || m[2] === own)) o[k.slice(5)] = localStorage.getItem(k); } } catch (_) {}
   return b64u.enc(_te.encode(JSON.stringify({ v: 1, pid: PROFILE.pid, o })));
@@ -6334,7 +6335,7 @@ setTimeout(() => {
     return;
   }
   if (sessionStorage.getItem('hngt_moved')) { sessionStorage.removeItem('hngt_moved'); say('You moved!', 'Welcome back, ' + PROFILE.name + ' (' + PROFILE.pid + '). Now open the app on this headset.'); return; }
-  let here = ''; try { here = new URL(APP_SITE).origin; } catch (_) {} if (!here || here === location.origin && !new URLSearchParams(location.search).has('gtdebug')) return;
+  let here = ''; try { here = new URL(APP_SITE).origin; } catch (_) {} const dbg = new URLSearchParams(location.search).has('gtdebug'); if (!here || !dbg && (here === location.origin || !MOVE_OPEN && !ROLES[PROFILE.pid])) return;
   say('Move to the app', 'Take your ID, Keys, cosmetics and badge with you. Press this in the Quest Browser.', 'MOVE TO THE APP');
   $('moveBtn').addEventListener('click', () => { if (!window.open(APP_SITE + '#move=' + moveOut(), '_blank')) $('moveMsg').textContent = 'The browser blocked the new tab. Allow pop-ups for this page, then press it again.'; });
 }, 0);
