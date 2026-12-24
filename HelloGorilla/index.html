@@ -146,7 +146,7 @@ if (new URLSearchParams(location.search).has('app') && location.hash.startsWith(
   <p id="vrMsg"></p>
   <a id="newTabBtn" target="_blank" rel="noopener">OPEN GAME IN ITS OWN TAB</a>
   <details><summary>How to play</summary>
-    <p>VR only: open this page in the Meta Quest browser and press PLAY GAME. You load in VR, then join a multiplayer lobby. Press <b>Y</b> on the left controller for the menu (single player, lobbies, skin colour, mic).</p>
+    <p>VR only: open this page in the Meta Quest browser and press PLAY GAME. You load in VR, then join a multiplayer lobby. Press the <b>3 lines button</b> (or <b>Y</b>) on the left controller for the menu (single player, lobbies, skin colour, mic).</p>
     <p>Move like Gorilla Tag: slap the ground in front of you and pull your arms back to push yourself along. Hands stick where they touch; swing off them to jump.</p>
     <p>He patrols his house and yard, and sometimes goes upstairs. If he sees you he chases you; make it back across the street to lose him. Current enemy: <span id="modeTag">THE NEIGHBOR</span></p>
   </details>
@@ -6656,7 +6656,7 @@ async function mpJoin() {
       if (MP.code) { await t.leave(); MP.joined = false; MP.joining = false; MP.transport = null; mpNotice(`Lobby ${MP.code} is full.`); return; }
       await t.leave(); MP.joined = false; MP.joining = false; MP.transport = null; MP.lobbyIndex++; mpJoin();
     };
-    mpNotice(MP.code ? `In lobby ${MP.code} as ${MP.me.name}. Press Y for the menu.` : `In multiplayer lobby ${MP.lobbyIndex} as ${MP.me.name}. Press Y for the menu.`);
+    mpNotice(MP.code ? `In lobby ${MP.code} as ${MP.me.name}. Press ${menuKey()} for the menu.` : `In multiplayer lobby ${MP.lobbyIndex} as ${MP.me.name}. Press ${menuKey()} for the menu.`);
     lobbyArrive(t);
   } catch (e) {
     if (my !== MP.joinNo) return;
@@ -6736,7 +6736,7 @@ function socOnLobby(m, from) {   // friend messages from your lobby: who sent th
   const name = cleanName(m.n || p.name, p.pid);
   if (m.t === 'fr') {
     if (SOCIAL.friends[p.pid] || SOCIAL.sent[p.pid]) { const was = !!SOCIAL.friends[p.pid]; socBefriend(p.pid, name); mpSend({ t: 'fa', n: MP.me.name }, from); if (!was) mpNotice(`You and ${name} are friends now.`); }
-    else { SOCIAL.incoming[p.pid] = name; socStore(); mpNotice(`${name} wants to be friends. Menu (Y) → Friends to accept.`); }
+    else { SOCIAL.incoming[p.pid] = name; socStore(); mpNotice(`${name} wants to be friends. Menu → Friends to accept.`); }
   } else if (m.t === 'fa' && (SOCIAL.sent[p.pid] || SOCIAL.friends[p.pid])) {
     const was = !!SOCIAL.friends[p.pid]; socBefriend(p.pid, name); if (!was) mpNotice(`${name} accepted: you're friends now.`);
   }
@@ -6876,7 +6876,7 @@ function repInboxAdd(r, quiet = false) {   // staff: a report arrived
   const c = { id: repStr(r.id, 30), pid: repStr(r.pid, 12), name: repStr(r.name, 16), why: repStr(r.why, 20), by: repStr(r.by, 12), byName: repStr(r.byName, 16), room: repStr(r.room, 30), at: +r.at || Date.now(), got: Date.now() };
   SOCIAL.reports.push(c); if (SOCIAL.reports.length > 400) SOCIAL.reports.splice(0, SOCIAL.reports.length - 400);
   socStore();
-  if (quiet) c.got = SOCIAL.seen; else mpNotice(`New report: ${c.name} (${c.why}). Open the menu (Y) and tap the bell.`);
+  if (quiet) c.got = SOCIAL.seen; else mpNotice(`New report: ${c.name} (${c.why}). Open the menu and tap the bell.`);
   if (VMENU.open) vmDraw();
   return true;
 }
@@ -7422,7 +7422,7 @@ async function socJoinFriend(pid) {
   await mpJoin(); mpNotice(`Joined ${name} in public lobby ${MP.lobbyIndex}.`);
 }
 /* ======================================================================
-   IN-VR MENU: press Y on the left controller. Point with the right hand, pull the trigger to pick.
+   IN-VR MENU: press the 3 lines button (or Y) on the left controller. Point with the right hand, pull the trigger to pick.
    Lobbies: create public or private with your own code (keypad), join by code, join a random public
    lobby, leave. Skin colour (any colour, skin only), mic on/off for voice chat.
    ====================================================================== */
@@ -7431,7 +7431,7 @@ async function socJoinFriend(pid) {
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
   { id: 'camera-v1', date: 'Dec 23', title: 'The camera', lines: [
-    'You have your own camera now! Press Y, then Camera.',
+    'You have your own camera now! Open the menu, then Camera.',
     'Film videos with sound and take photos. A 5 second timer gives you time to get ready.',
     'Four views: your eyes, behind you, selfie, or put it down somewhere.',
     'Smooth turning, 24, 30 or 60 Hz, zoom, filters and tall videos for phones.',
@@ -8181,10 +8181,13 @@ function vmPress(px, py) {
 function vmClick(hand) { if (!VMENU.open) return; const h = vmHit(hand); if (h) vmPress(h.px, h.py); }
 const clockText = () => { try { return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date().toTimeString().slice(0, 5); } };
 const vmMainSig = () => (SOCIAL.ban ? banLeftText(SOCIAL.ban) : '') + clockText() + walletText() + vmLobbyText() + vmResetText();
+let menuLines = (() => { try { return localStorage.getItem('hngt_lines') === '1'; } catch (_) { return false; } })();
+const menuKey = () => menuLines ? 'the 3 lines button' : 'the 3 lines button (or Y)';
 function vmUpdate() {
-  // Y button (left controller, button 5 in the xr-standard layout) opens and closes the menu
+  // The 3 lines button (left controller, button 7) opens and closes the menu. Y (button 5) does too, but only until the
+  // 3 lines button has worked once on this headset: some browsers keep that button for themselves, and then Y is the only way.
   let y = false;
-  for (const g of grips) if (g.userData.handedness === 'left') y = !!g.userData.source?.gamepad?.buttons?.[5]?.pressed;
+  for (const g of grips) if (g.userData.handedness === 'left') { const b = g.userData.source?.gamepad?.buttons, m = !!b?.[7]?.pressed; if (m && !menuLines) { menuLines = true; try { localStorage.setItem('hngt_lines', '1'); } catch (_) {} } y = m || !!b?.[5]?.pressed && !(menuLines && b.length > 7); }
   if (y && !VMENU.yWas && gameStarted) vmToggle();
   VMENU.yWas = y;
   if (!VMENU.open) return;
@@ -8452,7 +8455,7 @@ async function camKeep(name, blob, thumb) {
   let f = { name, kind: /\.mp4$/.test(name) ? 'video' : 'photo' }, kept = !blob;
   if (blob) try { const h = await (await camDir()).getFileHandle(name, { create: true }), w = await h.createWritable(); await w.write(blob); await w.close(); kept = true; } catch (_) { f.blob = blob; }
   if (thumb) { CAM.thumbs.set(name, thumb); if (kept) try { const b = await new Promise(r => thumb.toBlob(r, 'image/jpeg', 0.8)), h = await (await (await navigator.storage.getDirectory()).getDirectoryHandle('camera-small', { create: true })).getFileHandle(name + '.jpg', { create: true }), w = await h.createWritable(); await w.write(b); await w.close(); } catch (_) {} }
-  CAM.files.unshift(f); const sent = CAM.s.files && await camToHeadset(f); mpNotice((f.kind === 'video' ? 'Video' : 'Photo') + (sent ? ' saved to your Downloads.' : ' saved: Y menu, Camera, My photos and videos.')); camPageList(); if (VMENU.open) vmDraw();
+  CAM.files.unshift(f); const sent = CAM.s.files && await camToHeadset(f); mpNotice((f.kind === 'video' ? 'Video' : 'Photo') + (sent ? ' saved to your Downloads.' : ' saved: menu, Camera, My photos and videos.')); camPageList(); if (VMENU.open) vmDraw();
 }
 async function camToHeadset(f) {   // a normal browser download: it lands in the headset's Downloads folder (the Files app)
   try { const file = await camFile(f), url = URL.createObjectURL(file), a = document.createElement('a'); a.href = url; a.download = f.name; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 120000); return true; } catch (e) { console.warn('[camera]', e); return false; }

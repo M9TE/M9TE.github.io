@@ -270,7 +270,8 @@ Starting the game
   when the Neighbor sends you home).
 
 Y button menu (left controller)
-- Press Y to open it; point with your right hand and pull the trigger to pick.
+- Press the 3 lines button (left controller) to open it. Y works too until the 3 lines button has worked once on that
+  headset (some browsers keep that button for themselves). Point with your right hand and pull the trigger to pick.
 - Create public lobby / Create private lobby: type your own code (4 to 6 digits) on the
   keypad. Friends join with that code.
 - Join with code: type a lobby's code.
