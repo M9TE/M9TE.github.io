@@ -7448,12 +7448,13 @@ async function socJoinFriend(pid) {
    lobby, leave. Skin colour (any colour, skin only), mic on/off for voice chat.
    ====================================================================== */
 /* UPDATE NOTES (the bell, top left of the Y menu). Newest first. To add one: put a new line at the top with an id
-   nobody used before. staff: true = only the owner and moderators see it. The red circle shows how many you haven't
+   nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'store-soon', pin: 'store', date: 'Dec 24', title: 'Coming to the Meta Store', text: 'Hello Gorilla will be on App Lab on the Meta Store soon. Thanks for playing!' },
+  { id: 'act3-soon', pin: 'act3', date: 'Dec 24', title: 'Act 3 house coming soon', text: 'A much bigger house is on its way. Are you ready to explore it?' },
   { id: 'badge-over', date: 'Dec 24', title: 'Early Access badge', text: 'It was broken, so it is no longer available. Did you already have it? Then you get it now!' },
   { id: 'discord-soon', date: 'Dec 24', title: 'Discord coming soon', text: 'Hello Gorilla is getting its own Discord. We will tell you right here when you can join!' },
-  { id: 'store-soon', date: 'Dec 24', title: 'Coming to the Meta Store', text: 'Hello Gorilla will be published to App Lab on the Meta Store soon. Thank you for playing!' },
   { id: 'camera-v1', date: 'Dec 23', title: 'The camera', lines: [
     'You have your own camera now! Open the menu, then Camera.',
     'Film videos with sound and take photos. A 5 second timer gives you time to get ready.',
@@ -7476,7 +7477,28 @@ const UPDATES = [
   ] },
 ];
 let NEWS_SEEN = new Set((() => { try { const a = JSON.parse(localStorage.getItem('hngt_news_seen')); return Array.isArray(a) ? a : []; } catch (_) { return []; } })());
-const newsList = () => UPDATES.filter(u => !u.staff || STAFF.ok);
+const newsList = () => { const l = UPDATES.filter(u => !u.staff || STAFF.ok); return [...l.filter(u => u.pin), ...l.filter(u => !u.pin)]; };
+function newsPinned(g, u, x, y, w, h, fresh) {   // a pinned note: its own picture behind it, a gold edge and a red pin
+  const store = u.pin === 'store', sky = g.createLinearGradient(x, y, store ? x + w : x, y + h), P = (c, pts) => { g.fillStyle = c; g.beginPath(); pts.forEach(([a, b], i) => i ? g.lineTo(x + a, y + b) : g.moveTo(x + a, y + b)); g.closePath(); g.fill(); };
+  for (const [k, c] of store ? [[0, '#0b1f5c'], [0.55, '#4a1f8f'], [1, '#c2378a']] : [[0, '#2b1750'], [0.6, '#b8432f'], [1, '#f59a3c']]) sky.addColorStop(k, c);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 6, y + 7, w, h); g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = sky; g.fillRect(x, y, w, h);
+  for (let i = 0; i < (store ? 46 : 22); i++) { const a = (i * 197.3) % w, b = (i * 71.7) % (store ? h : h * 0.5), z = 1 + (i * 7 % 5) * 0.55; g.fillStyle = `rgba(255,255,255,${0.25 + (i * 13 % 10) / 18})`; g.beginPath(); g.arc(x + a, y + b, z, 0, 7); g.fill(); }
+  if (store) {   // light beams, and a headset on the right
+    g.globalAlpha = 0.13; for (const a of [w - 330, w - 215, w - 100]) P('#ffffff', [[a, h], [a + 46, h], [a + 150, 0], [a + 60, 0]]); g.globalAlpha = 1;
+    const hx = x + w - 118, hy = y + 98; g.strokeStyle = '#dfe6f5'; g.lineWidth = 9; g.beginPath(); g.ellipse(hx, hy - 12, 55, 27, 0, Math.PI, Math.PI * 2); g.stroke();
+    g.fillStyle = '#f4f7ff'; g.beginPath(); g.roundRect(hx - 62, hy - 26, 124, 56, 24); g.fill(); g.fillStyle = '#1a1f33'; for (const d of [-32, 0, 32]) { g.beginPath(); g.roundRect(hx + d - 6, hy - 13, 12, 30, 6); g.fill(); }
+  } else {   // the tall, crooked house in front of the evening sky
+    const a = w - 232, D = '#1c1026'; g.fillStyle = 'rgba(255,226,150,0.9)'; g.beginPath(); g.arc(x + w - 256, y + 92, 22, 0, 7); g.fill();
+    P(D, [[0, h], [0, h - 9], [w, h - 15], [w, h]]); P(D, [[a + 20, h], [a + 14, 86], [a + 178, 82], [a + 184, h]]); P(D, [[a, 90], [a + 44, 62], [a + 150, 60], [a + 198, 86]]); P(D, [[a + 62, 66], [a + 56, 34], [a + 126, 30], [a + 132, 66]]); P(D, [[a + 44, 38], [a + 92, 6], [a + 142, 34]]); P(D, [[a + 158, 66], [a + 160, 26], [a + 174, 26], [a + 176, 72]]);
+    for (const [q, b] of [[36, 102], [78, 100], [142, 98], [84, 42]]) P('#ffd75e', [[a + q, b], [a + q + 20, b - 1], [a + q + 21, b + 20], [a + q + 1, b + 21]]);
+  }
+  g.restore(); inkBox(g, x, y, w, h, '#ffd75e', 6);
+  g.save(); g.translate(x + 26, y + 6); g.rotate(-0.35); g.fillStyle = '#d8d8d8'; g.fillRect(-2, 8, 4, 24); g.fillStyle = '#b3261e'; g.beginPath(); g.arc(0, 0, 15, 0, 7); g.fill(); g.fillStyle = '#ff7b70'; g.beginPath(); g.arc(-5, -5, 5, 0, 7); g.fill(); g.restore();
+  g.save(); g.shadowColor = 'rgba(0,0,0,0.8)'; g.shadowBlur = 8; g.textAlign = 'left'; g.fillStyle = '#ffd75e'; fitText(g, u.title, x + 56, y + 44, 560, 46, UI_FONT.marker);
+  g.fillStyle = '#ffffff'; g.font = `bold 25px ${UI_FONT.type}`; wrapLines(g, u.text, 590).slice(0, 2).forEach((l, i) => g.fillText(l, x + 26, y + 94 + i * 33)); g.restore();
+  if (fresh) { g.fillStyle = '#b3261e'; g.fillRect(x + w - 82, y + 10, 70, 30); g.fillStyle = '#fff'; g.textAlign = 'center'; fitText(g, 'NEW', x + w - 47, y + 26, 60, 22, UI_FONT.type, 'bold'); }
+  g.textAlign = 'center';
+}
 const newsUnseen = () => newsList().filter(u => !NEWS_SEEN.has(u.id)).length;
 function newsMarkSeen(list) {
   if (!list.some(u => !NEWS_SEEN.has(u.id))) return;
@@ -7802,6 +7824,7 @@ function vmDraw() {
     let y = 176;
     if (STAFF.ok) { const n = repUnseen(); vmButton(60, y, W - 120, 84, n ? `Player reports (${n} new)` : 'Player reports', () => { SOCIAL.seen = Date.now(); socStore(); VMENU.page = 'reports'; VMENU.rPage = 0; VMENU.repBack = 'news'; vmDraw(); }, { col: n ? UI_RED : UI_INK }); y += 104; }
     for (const u of shown) {
+      if (u.pin) { newsPinned(g, u, 60, y, W - 120, 154, VMENU.newsNew?.has(u.id)); y += 168; continue; }
       if (u.lines) {   // a big announcement (a bit smaller for staff, who have the reports button above it)
         const k = STAFF.ok ? 0.83 : 1, H = 640 * k;
         g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(60, y, W - 120, H); inkBox(g, 60, y, W - 120, H, '#c0612b', 5); g.fillStyle = '#c0612b'; fitText(g, u.title, W / 2, y + 50 * k, 700, 58 * k, UI_FONT.marker);
