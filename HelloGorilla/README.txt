@@ -695,3 +695,16 @@ FASTER (update)
   - The nearest things are drawn first. Nothing is hidden or shortened for speed.
   - In VR only the headset's own frames are drawn (before, a second loop with an old head position made the view judder).
   - Y menu > Settings > the FPS box shows: pictures per second / what the headset wants, then work per picture.
+
+THE CAMERA (update)
+  - Y menu > Camera. Record, photo (with a timer), four views (my eyes, behind me, selfie, put it down), smoothness, wide view,
+    distance, height, 24/30/60 Hz, 720p/1080p, wide/tall/square, filters, what you hear in it. X on the left controller while the
+    camera is on: press = photo, hold = film. Up to 10 minutes per video.
+  - Photos are JPG, videos MP4 (H.264 with sound), made on the headset. They're kept in the game's storage and sent to the
+    headset's Downloads. The web page also lists them.
+  - lib/mp4-muxer.mjs writes the MP4 files (mp4-muxer 5.2.2 by Vanilagy, MIT, see lib/mp4-muxer-LICENSE.txt). Keep the folder with the game.
+SOUNDS (update)
+  - Only recordings are left, plus the footsteps' stand-in and the car's hit. No sound for: picking up, dropping, menu buttons,
+    unlocking, drawers, hiding, traps, being spotted, the car's engine and horn. To give one a sound, add its file to SOUND_FILES.
+TESTERS (update)
+  - Players with the Tester title own the early access items (badge and yellow sun hat) and wear the badge the first time.
