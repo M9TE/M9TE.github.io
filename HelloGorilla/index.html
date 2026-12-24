@@ -5444,7 +5444,7 @@ function applyEnvironmentLight(models) {
 // Everyone gets the main-city cosmetics. The yellow sun hat and the Early Access badge are for anyone who
 // plays while EARLY_ACCESS is on (they keep them after). The admin badge and stick are for player IDs in
 // ROLES (owner / moderators) only - other players' games also refuse to show them on anyone else.
-const EARLY_ACCESS = location.hostname !== 'm9te.github.io' && location.hostname !== '127.0.0.2';   // the app's website never hands out the badge (players who move bring theirs); 127.0.0.2 is for testing that   // set to false for the full release: nobody new gets the early-access items
+const EARLY_ACCESS = false;   // over: nobody new gets the early-access items. Players who had them keep them
 try { if (EARLY_ACCESS) localStorage.setItem('hngt_early', '1'); } catch (_) {}
 const COS_SLOTS = [['hat', 'Hats'], ['face', 'Face'], ['neck', 'Ties'], ['pin', 'Pins'], ['hand', 'Hands']];
 const COS_LIST = [   // [model node, slot, label, who can have it]
@@ -5595,7 +5595,7 @@ function cosBuild(models) {
     }
     COS.items.set(node, item);
   }
-  COS.ready = COS.items.size > 0; cosTesterGift();
+  COS.ready = COS.items.size > 0; cosEarlyGift(); cosTesterGift();
   console.log('Cosmetics:', COS.items.size);
 }
 // Points all over the gorilla's skin in its rest pose (standing at the origin facing +z): every triangle is
@@ -5755,18 +5755,22 @@ function walletAdd(n) { WALLET.n = Math.min(9999999, Math.max(0, WALLET.n + Math
 const walletText = () => walletRich() ? '∞' : WALLET.n.toLocaleString('en-US');
 const COS_PRICE = { hat: 300, face: 250, neck: 200, pin: 150, hand: 400 };   // Keys, by where it's worn...
 const COS_PRICES = { goldenhead: 2500, chromecowboyhat: 1000, tophat: 600, WITCH_HAT: 500, whitefedora: 500, crystalspin: 300, skullmask: 500, elfhat: 500, catears: 400, trianglesunglasses: 400, FlagB: 500, Balloon_diamond: 600, sweatband: 150, coconut: 200, bananahat: 200, earlyaccessbadge: 0 };   // ...and the special ones
-const cosClaim = it => it.node === 'earlyaccessbadge';   // free: everyone who plays during early access can claim it
+const cosClaim = it => it.node === 'earlyaccessbadge';   // free, for players from early access (cosEarly)
+const cosGone = it => cosClaim(it) && !cosEarly();   // everybody else can't get it anymore
 const cosPrice = it => COS_PRICES[it.node] ?? COS_PRICE[it.slot] ?? 300;
 const cosEarly = () => { try { return localStorage.getItem('hngt_early') === '1'; } catch (_) { return false; } };
 function cosBuy(it) {   // '' when bought, or why not
   if (cosOwned(it.node)) return ''; if (it.access === 'staff') return 'Locked.';
-  if (it.access === 'early' && !cosEarly()) return 'Early access only: this one was sold during early access.';
+  if (it.access === 'early' && !cosEarly()) return cosClaim(it) ? 'This badge is no longer available.' : 'Early access only: this one was sold during early access.';
   const p = cosPrice(it); if (WALLET.n < p) return `You need ${(p - WALLET.n).toLocaleString('en-US')} more Keys.`;
   WALLET.n -= p; WALLET.own.add(it.node); walletSave(); return '';
 }
 const cosOwned = (id, pid = PROFILE.pid) => { const it = COS.items.get(id); if (!it) return false;
   if (it.access === 'staff') return !!ROLES[pid] && pid === PROFILE.pid && STAFF.ok; if (it.access === 'early' && isTester(pid)) return true;   // testers have the early access things
   return walletRich() || WALLET.own.has(id); };
+function cosEarlyGift() {   // players from early access get the badge by themselves, no claiming
+  if (!cosEarly() || !COS.items.has('earlyaccessbadge') || WALLET.own.has('earlyaccessbadge')) return; WALLET.own.add('earlyaccessbadge'); walletSave();
+}
 function cosTesterGift() {   // a tester wears the badge the first time (taking it off later is up to them)
   try { if (!isTester(PROFILE.pid) || localStorage.getItem('hngt_testgift')) return; const it = COS.items.get('earlyaccessbadge'); if (!it) return; localStorage.setItem('hngt_testgift', '1'); const w = cosMine(); if (!cosList(w.pin).length) { cosPut(w, it); cosSave(w); } } catch (_) {}
 }
@@ -7447,6 +7451,9 @@ async function socJoinFriend(pid) {
    nobody used before. staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'badge-over', date: 'Dec 24', title: 'Early Access badge', text: 'It was broken, so it is no longer available. Did you already have it? Then you get it now!' },
+  { id: 'discord-soon', date: 'Dec 24', title: 'Discord coming soon', text: 'Hello Gorilla is getting its own Discord. We will tell you right here when you can join!' },
+  { id: 'store-soon', date: 'Dec 24', title: 'Coming to the Meta Store', text: 'Hello Gorilla will be published to App Lab on the Meta Store soon. Thank you for playing!' },
   { id: 'camera-v1', date: 'Dec 23', title: 'The camera', lines: [
     'You have your own camera now! Open the menu, then Camera.',
     'Film videos with sound and take photos. A 5 second timer gives you time to get ready.',
@@ -7459,7 +7466,7 @@ const UPDATES = [
   { id: 'early-access-v1', date: 'Dec 23', title: 'Early access v1', lines: [
     'Early access starts now. Thank you for playing!',
     'The game is an app now (APK) you can install on your Quest.',
-    'There is a shop in your house. Claim your free Early Access badge there!',
+    'There is a shop in your house.',
     'Save outfits, and wear a tie and a pin together.',
     'Snap and smooth turning: Settings, then More.',
     'The Neighbor is smarter: he guesses your next move.',
@@ -7713,7 +7720,7 @@ function vmDraw() {
         VMENU.cosTry = own ? null : it.node; if (!own) { VMENU.note = ''; vmDraw(); return; }   // not yours yet: see it on you first, then buy it
         const w2 = cosMine(); if (cosHas(w2, tab, it.node)) cosTake(w2, it); else cosPut(w2, it);
         cosApply(w2); VMENU.note = ''; vmDraw();
-      }, { col: on ? '#2e6b3c' : it.access === 'staff' ? '#b8860b' : undefined, img: COS.thumbs?.get(it.node), on, tip: it.label, price: own ? null : cosClaim(it) ? 'FREE' : cosPrice(it).toLocaleString('en-US'), poor: !own && WALLET.n < cosPrice(it), ...(tryIt === it ? { col: '#d9772b' } : {}) });
+      }, { col: on ? '#2e6b3c' : it.access === 'staff' ? '#b8860b' : undefined, img: COS.thumbs?.get(it.node), on, tip: it.label, price: own ? null : cosGone(it) ? 'Not available' : cosClaim(it) ? 'FREE' : cosPrice(it).toLocaleString('en-US'), poor: !own && (cosGone(it) || WALLET.n < cosPrice(it)), ...(tryIt === it ? { col: '#d9772b' } : {}) });
     });
     if (fits) {   // six saved outfits: pictures of what's in each, Wear and Save
       const all = fitsLoad();
@@ -7738,11 +7745,11 @@ function vmDraw() {
     }
     // the name of the item you point at, what you are wearing, or a hint
     const hb = VMENU.btns[VMENU.hover], wornIt = COS.items.get(cosList(worn[tab])[0]), wornN = cosList(worn[tab]).length;
-    g.fillStyle = UI_INK; fitText(g, hb?.tip ? hb.tip + (hb.price ? `  ·  ${hb.price}${hb.price === 'FREE' ? '' : ' Keys'}` : '') : tryIt ? `${tryIt.label}  ·  ${cosClaim(tryIt) ? 'FREE' : cosPrice(tryIt).toLocaleString('en-US') + ' Keys'}` : fits ? 'Your saved outfits' : wornIt ? 'Wearing: ' + wornIt.label + (wornN > 1 ? ` and ${wornN - 1} more` : '') : 'Nothing on', GX + 295, 800, 580, 40, UI_FONT.type, 'bold');
+    g.fillStyle = UI_INK; fitText(g, hb?.tip ? hb.tip + (hb.price ? `  ·  ${hb.price}${/^(FREE|Not)/.test(hb.price) ? '' : ' Keys'}` : '') : tryIt ? `${tryIt.label}  ·  ${cosGone(tryIt) ? 'Not available' : cosClaim(tryIt) ? 'FREE' : cosPrice(tryIt).toLocaleString('en-US') + ' Keys'}` : fits ? 'Your saved outfits' : wornIt ? 'Wearing: ' + wornIt.label + (wornN > 1 ? ` and ${wornN - 1} more` : '') : 'Nothing on', GX + 295, 800, 580, 40, UI_FONT.type, 'bold');
     if (VMENU.note) sub(VMENU.note, 860, UI_RED);
     else sub(fits ? 'Save what you are wearing, and put it on again with one tap.' : worn[tab] ? walletRich() ? 'You can wear as many as you like. Tap one to take it off.' : 'Tap what you are wearing to take it off.' : 'Finish the basement to earn Keys. Tap one to try it on.', 860, UI_PENCIL);
-    if (tryIt) { const p = cosPrice(tryIt), can = WALLET.n >= p;
-      vmButton(396, 890, 340, 80, can ? cosClaim(tryIt) ? 'Claim (free)' : `Buy (${p.toLocaleString('en-US')} Keys)` : `Need ${(p - WALLET.n).toLocaleString('en-US')} more`, () => {
+    if (tryIt) { const p = cosPrice(tryIt), gone = cosGone(tryIt), can = !gone && WALLET.n >= p;
+      vmButton(396, 890, 340, 80, gone ? 'Not available' : can ? cosClaim(tryIt) ? 'Claim (free)' : `Buy (${p.toLocaleString('en-US')} Keys)` : `Need ${(p - WALLET.n).toLocaleString('en-US')} more`, () => {
         const no = cosBuy(tryIt); if (no) { VMENU.note = no; vmDraw(); return; }
         const w2 = cosMine(); cosPut(w2, tryIt);
         cosApply(w2); VMENU.cosTry = null; VMENU.note = `${tryIt.label} is yours!`; Sfx.play('unlock'); vmDraw(); }, { col: can ? '#2e7d46' : undefined, dim: !can }); }
@@ -8166,7 +8173,7 @@ function vmDraw() {
       if (b.dim) { g.fillStyle = 'rgba(251,246,233,0.6)'; g.fillRect(b.x + 4, b.y + 4, b.w - 8, b.h - 8); g.fillStyle = col; g.font = `bold 24px ${UI_FONT.type}`; g.fillText('LOCKED', b.x + b.w / 2, b.y + b.h / 2); }
       if (b.on) { inkBox(g, b.x - 4, b.y - 4, b.w + 8, b.h + 8, '#2e6b3c', 7); g.fillStyle = '#2e6b3c'; g.beginPath(); g.arc(b.x + b.w - 16, b.y + 16, 15, 0, Math.PI * 2); g.fill();
         g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.moveTo(b.x + b.w - 24, b.y + 16); g.lineTo(b.x + b.w - 18, b.y + 22); g.lineTo(b.x + b.w - 8, b.y + 10); g.stroke(); }
-      if (b.price) { g.fillStyle = b.poor ? 'rgba(90,84,74,0.88)' : 'rgba(255,215,94,0.95)'; g.fillRect(b.x + 4, b.y + b.h - 38, b.w - 8, 34); drawKeyIcon(g, b.x + 32, b.y + b.h - 21, 0.6, b.poor ? '#fff' : '#8a5a00'); g.fillStyle = b.poor ? '#fff' : '#4a3000'; fitText(g, b.price, b.x + b.w / 2 + 18, b.y + b.h - 19, b.w - 64, 26, UI_FONT.type, 'bold'); }
+      if (b.price) { g.fillStyle = b.poor ? 'rgba(90,84,74,0.88)' : 'rgba(255,215,94,0.95)'; g.fillRect(b.x + 4, b.y + b.h - 38, b.w - 8, 34); const word = b.price === 'Not available'; if (!word) drawKeyIcon(g, b.x + 32, b.y + b.h - 21, 0.6, b.poor ? '#fff' : '#8a5a00'); g.fillStyle = b.poor ? '#fff' : '#4a3000'; fitText(g, b.price, b.x + b.w / 2 + (word ? 0 : 18), b.y + b.h - 19, b.w - (word ? 16 : 64), 26, UI_FONT.type, 'bold'); }
     } else { g.fillStyle = solid ? '#fff8e6' : col; fitText(g, b.label, b.x + b.w / 2, b.y + b.h / 2 + 3, b.w - 36, b.big ? 54 : 38, UI_FONT.type, 'bold'); }
   }
   if (PREV.plane) PREV.plane.visible = VMENU.page === 'cos'; camPlace();
@@ -8612,10 +8619,10 @@ function shopDraw() {
   const list = shopList(Q.tab), per = 8, pages = Math.max(1, Math.ceil(list.length / per)), pg = Q.page = Math.min(Q.page, pages - 1), CW = 190, CH = 224;
   const shown = list.slice(pg * per, pg * per + per), sel = COS.items.get(Q.pick)?.slot === Q.tab ? COS.items.get(Q.pick) : shown[0];
   shown.forEach((it, i) => {
-    const x = 26 + (i % 4) * (CW + 10), y = 122 + Math.floor(i / 4) * (CH + 12), own = cosOwned(it.node), on = cosHas(worn, it.slot, it.node), claim = !own && cosClaim(it) && cosEarly(), poor = !own && !claim && WALLET.n < cosPrice(it);
+    const x = 26 + (i % 4) * (CW + 10), y = 122 + Math.floor(i / 4) * (CH + 12), own = cosOwned(it.node), on = cosHas(worn, it.slot, it.node), gone = !own && cosGone(it), claim = !own && !gone && cosClaim(it), poor = gone || !own && !claim && WALLET.n < cosPrice(it);
     g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(x + 4, y + 5, CW, CH); const bg = g.createLinearGradient(0, y, 0, y + CH); bg.addColorStop(0, '#a9d4f5'); bg.addColorStop(1, '#fbe6b8'); g.fillStyle = bg; g.fillRect(x, y, CW, CH); inkBox(g, x, y, CW, CH, it === sel ? '#d9772b' : on ? '#2e6b3c' : UI_INK, it === sel ? 9 : 4);
     g.fillStyle = own ? on ? '#2e6b3c' : '#22837a' : claim ? '#2e7d46' : poor ? '#5a544a' : '#ffd75e'; g.fillRect(x + 4, y + CH - 42, CW - 8, 38); g.fillStyle = own || claim || poor ? '#fff' : '#4a3000';
-    if (own || claim) fitText(g, own ? on ? 'WEARING' : 'YOURS' : 'FREE', x + CW / 2, y + CH - 21, CW - 20, 26, UI_FONT.type, 'bold'); else { drawKeyIcon(g, x + 40, y + CH - 23, 0.62, poor ? '#fff' : '#8a5a00'); fitText(g, cosPrice(it).toLocaleString('en-US'), x + CW / 2 + 16, y + CH - 21, CW - 80, 28, UI_FONT.type, 'bold'); }
+    if (own || claim || gone) fitText(g, own ? on ? 'WEARING' : 'YOURS' : gone ? 'NOT AVAILABLE' : 'FREE', x + CW / 2, y + CH - 21, CW - 20, 26, UI_FONT.type, 'bold'); else { drawKeyIcon(g, x + 40, y + CH - 23, 0.62, poor ? '#fff' : '#8a5a00'); fitText(g, cosPrice(it).toLocaleString('en-US'), x + CW / 2 + 16, y + CH - 21, CW - 80, 28, UI_FONT.type, 'bold'); }
     if (it === sel) { const im = COS.thumbs?.get(it.node); if (im) g.drawImage(im, x + 22, y + 18, 146, 146); }   // (its model stands big on the right)
     Q.btns.push({ x, y, w: CW, h: CH, act: () => { Q.pick = it.node; Q.note = ''; } }); Q.cells.push({ it, x: x + CW / 2, y: y + (CH - 40) / 2, k: 0.235, z: 0.1, i });
   });
@@ -8624,12 +8631,12 @@ function shopDraw() {
   // the one you picked, big, with its button
   const X = 850, DW = 338; g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(X + 5, 128, DW, 560); g.fillStyle = '#fff8dc'; g.fillRect(X, 122, DW, 560); inkBox(g, X, 122, DW, 560, '#7a3c8c', 5);
   if (sel) {
-    const own = cosOwned(sel.node), on = cosHas(worn, sel.slot, sel.node), p = cosPrice(sel), claim = cosClaim(sel), can = WALLET.n >= p;
+    const own = cosOwned(sel.node), on = cosHas(worn, sel.slot, sel.node), p = cosPrice(sel), gone = cosGone(sel), claim = !gone && cosClaim(sel), can = !gone && WALLET.n >= p;
     Q.cells.push({ it: sel, x: X + DW / 2, y: 282, k: 0.42, z: 0.19, big: true });
     g.fillStyle = UI_INK; fitText(g, sel.label, X + DW / 2, 474, DW - 30, 40, UI_FONT.type, 'bold');
     if (own) { g.fillStyle = '#22837a'; fitText(g, on ? 'You are wearing it' : 'It is yours', X + DW / 2, 522, DW - 30, 30, UI_FONT.type); btn(X + 24, 556, DW - 48, 88, on ? 'Take off' : 'Wear', () => { const w = cosMine(); if (on) cosTake(w, sel); else cosPut(w, sel); cosApply(w); Q.note = ''; }, on ? '#a8433a' : '#2e7d46'); }
-    else { if (Q.note) { g.fillStyle = UI_RED; fitText(g, Q.note, X + DW / 2, 522, DW - 24, 28, UI_FONT.type); } else if (claim) { g.fillStyle = '#2e7d46'; fitText(g, 'Free in early access', X + DW / 2, 522, DW - 30, 30, UI_FONT.type); } else { drawKeyIcon(g, X + 92, 520, 0.8); g.fillStyle = '#4a3000'; fitText(g, p.toLocaleString('en-US'), X + DW / 2 + 24, 523, 180, 40, UI_FONT.type, 'bold'); }
-      btn(X + 24, 556, DW - 48, 88, claim ? 'Claim' : can ? 'Buy' : `Need ${(p - WALLET.n).toLocaleString('en-US')} more`, () => { const no = cosBuy(sel); if (no) { Q.note = no; return; } const w = cosMine(); cosPut(w, sel); cosApply(w); Q.note = ''; Sfx.play('unlock'); if (VMENU.open) vmDraw(); }, '#2e7d46', !claim && !can); }
+    else { if (Q.note) { g.fillStyle = UI_RED; fitText(g, Q.note, X + DW / 2, 522, DW - 24, 28, UI_FONT.type); } else if (gone) { g.fillStyle = UI_PENCIL; fitText(g, 'No longer available', X + DW / 2, 522, DW - 30, 30, UI_FONT.type); } else if (claim) { g.fillStyle = '#2e7d46'; fitText(g, 'Free in early access', X + DW / 2, 522, DW - 30, 30, UI_FONT.type); } else { drawKeyIcon(g, X + 92, 520, 0.8); g.fillStyle = '#4a3000'; fitText(g, p.toLocaleString('en-US'), X + DW / 2 + 24, 523, 180, 40, UI_FONT.type, 'bold'); }
+      btn(X + 24, 556, DW - 48, 88, gone ? 'Not available' : claim ? 'Claim' : can ? 'Buy' : `Need ${(p - WALLET.n).toLocaleString('en-US')} more`, () => { const no = cosBuy(sel); if (no) { Q.note = no; return; } const w = cosMine(); cosPut(w, sel); cosApply(w); Q.note = ''; Sfx.play('unlock'); if (VMENU.open) vmDraw(); }, '#2e7d46', !claim && !can); }
   }
   const G = Q.sign.g; G.clearRect(0, 0, 448, 112); G.textAlign = 'center'; G.textBaseline = 'middle'; drawWallet(G, 2, 2, 440, 104); Q.sign.t.needsUpdate = true; Q.tex.needsUpdate = true;
   for (const m of Q.items.values()) m.visible = false;

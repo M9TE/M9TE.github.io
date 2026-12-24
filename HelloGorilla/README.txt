@@ -395,9 +395,8 @@ Cosmetics (Y menu > Cosmetics)
   One item per tab. What you wear is saved and other players see it on your gorilla (your own hat
   and glasses aren't drawn for you, so they don't block your view).
 - Everyone: all the main-city cosmetics.
-- Early access: the yellow sun hat and the Early Access badge. Anyone who plays while early access
-  is on keeps them. For the full release, change EARLY_ACCESS = true to false in index.html and
-  nobody new gets them.
+- Early access (over): the yellow sun hat and the Early Access badge. Players who had them keep them, and get the badge
+  without claiming it. Nobody new gets them (EARLY_ACCESS = false in index.html).
 - Owner and moderators only: the admin badge and the admin stick. They only show in the menu for
   the IDs listed in ROLES, and other players' games won't show them on anyone else.
   Owner: M9TE (HN-ASTZ-6R6N). Moderator: nate (HN-DRC9-U9ZX). To add more, put their ID in ROLES
@@ -650,7 +649,7 @@ Playing
 - Items stay in the world when the player holding them leaves.
 
 Shop and cosmetics
-- The shop hangs on the wall in your house, with your Keys on top. The Early Access badge is free: press Claim.
+- The shop hangs on the wall in your house, with your Keys on top.
 - A tie and a badge can be worn together. Six outfits can be saved (Y menu > Cosmetics > Outfits).
 
 Y menu and settings
