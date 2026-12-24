@@ -3740,10 +3740,13 @@ function playerHead(out=new THREE.Vector3()) {
 function startGame() {
   gameStarted=true; document.body.classList.add('playing'); startScreen.style.display='none'; loading.style.display='none';
   // Straight into a random multiplayer lobby (single player is in the Y menu). Tests can pick a mode first.
-  if (MP.joined) playMode = 'multi';
-  else if (playMode === 'single' || MP.mode === 'off') { playMode = 'single'; mpLeave(); }
-  else if (playMode === 'multi') mpJoin();
-  else { playMode = 'multi'; mpJoinRandom(); }
+  // (someone without a name of their own makes one first)
+  const go = () => { if (MP.joined) playMode = 'multi';
+    else if (playMode === 'single' || MP.mode === 'off') { playMode = 'single'; mpLeave(); }
+    else if (playMode === 'multi') mpJoin();
+    else { playMode = 'multi'; mpJoinRandom(); }
+    menuHint(); };
+  if (nameNeeded()) NAMING.then = go; else go();
   $('status').textContent='The Neighbor is searching for you.';
   $('prompt').textContent='Reach toward a door or cupboard and press a controller trigger.';
   lastTime=performance.now();
@@ -3766,7 +3769,7 @@ function resetWorld() {
 // A private lobby's own rules (chosen when it's made, the same for everybody in it): no Neighbor and every door open
 // (peace), no map resets (noReset). A moderator can also hold the reset clock (paused: ms left on it).
 const ROOM = { peace: false, noReset: false, paused: null, extra: 0, heardAt: 0 };   // extra: ms a moderator gave back
-const undetected = () => MOD.undet && STAFF.ok;   // (a moderator's "Undetectable": no Neighbor, clone or Fredbear goes after them)
+const undetected = () => MOD.undet && STAFF.ok || naming();   // (nor while you type your name)   // (a moderator's "Undetectable": no Neighbor, clone or Fredbear goes after them)
 /* In a lobby the whole map starts over every 20 minutes: everybody goes back to their spawn and the basement's
    reward can be earned again. The host keeps the time (every game knows how old this one is). */
 const MAP_RESET_MS = (q => q.has('gtdebug') && +q.get('mapreset') * 1000 || 20 * 60 * 1000)(new URLSearchParams(location.search));   // (tests can make it shorter)
@@ -6458,11 +6461,24 @@ const PROFILE = (() => {
   return { pid, get named() { const o = staffNameOwner(ls('hngt_name'), pid); return ls('hngt_name_set') === '1' && (!o || o === pid) && !badName(ls('hngt_name')); }, get name() { return ls('hngt_name') || ''; },
     get changedAt() { return badName(ls('hngt_name')) ? 0 : +ls('hngt_name_at') || 0; }, save(n, free = false) { set('hngt_name', n); set('hngt_name_set', '1'); set('hngt_name_at', free ? '0' : String(Date.now())); } };   // (free: they may pick a new one right away)
 })();
+/* Everybody makes a name of their own once, on a keyboard in VR, before they go into a lobby (also if they had a name
+   from before this was added: then it's already typed in). NAMING.made: done on this device, by this player. */
+const NAMING = { then: null, text: null, caps: false, sure: false,
+  made: (() => { try { return localStorage.getItem('hngt_made_' + PROFILE.pid) === '1' && PROFILE.named; } catch (_) { return false; } })(),
+  skip: (q => q.has('gtdebug') && !q.has('newname'))(new URLSearchParams(location.search)) };   // (tests don't type a name)
+const DEFAULT_NAME = /^(gorilla|player)[ _]*\d*$/i;
+const nameNeeded = () => !NAMING.made && !NAMING.skip;
+const naming = () => nameNeeded() && gameStarted && worldReady && !SOCIAL.ban;   // the keyboard is up
+function nameMake(n) {
+  PROFILE.save(n); NAMING.made = true; try { localStorage.setItem('hngt_made_' + PROFILE.pid, '1'); localStorage.removeItem('hngt_nick_' + PROFILE.pid); } catch (_) {}
+  MP.me.name = n; MOD.nick = false; NAMING.text = null; NAMING.sure = false; profileUi(); if (MP.joined) mpSendPose(true);
+}
 const RESERVED = /(owner|admin|moder|\bmod\b|staff|developer|\bdev\b|official)/i;
 function checkName(raw) {
   const n = String(raw || '').replace(/\s+/g, ' ').trim();
   if (n.length < 3 || n.length > 16) return [null, 'Use 3 to 16 characters.'];
   if (!/^[A-Za-z0-9_ ]+$/.test(n)) return [null, 'Only letters, numbers, spaces and _ please.'];
+  if (DEFAULT_NAME.test(n)) return [null, 'Make up a name of your own.'];
   if (badName(n)) return [null, "That name isn't allowed. Keep it friendly!"];
   if (RESERVED.test(n)) return [null, "That name isn't allowed (it could be mistaken for staff)."];
   const owner = staffNameOwner(n, PROFILE.pid); if (owner && owner !== PROFILE.pid) return [null, 'That name belongs to ' + (ROLES[owner] === 'owner' ? 'the owner.' : 'a moderator.')];
@@ -6485,7 +6501,7 @@ $('nameBtn').addEventListener('click', () => {
   const [n, err] = checkName($('nameInput').value);
   if (!n) { $('nameMsg').textContent = err; return; }
   if (PROFILE.named && nameWaitText()) { $('nameMsg').textContent = nameWaitText(); return; }
-  PROFILE.save(n); MP.me.name = n; MOD.nick = false; try { localStorage.removeItem('hngt_nick_' + PROFILE.pid); } catch (_) {} $('nameMsg').textContent = ''; profileUi();
+  nameMake(n); $('nameMsg').textContent = '';
 });
 const nameCount = () => { const n = $('nameInput').value.length; $('nameCount').textContent = `${n} / 16`; $('nameCount').style.color = n >= 16 ? 'var(--red, #b8322a)' : ''; };
 $('nameInput').addEventListener('input', () => { nameCount(); $('nameMsg').textContent = ''; });
@@ -6494,7 +6510,7 @@ $('nameChange').addEventListener('click', () => { if (!nameWaitText()) { $('name
 profileUi(); walletLoad();
 // PLAY GAME: into VR at once (the click allows it), load in VR, then straight into a multiplayer lobby.
 async function playGame(auto) {
-  if (!PROFILE.named && !new URLSearchParams(location.search).has('gtdebug')) { profileUi(); $('nameMsg').textContent = 'Create a username first.'; $('nameInput').focus(); return; }
+  if (auto !== true && !PROFILE.named && !new URLSearchParams(location.search).has('gtdebug')) { profileUi(); $('nameMsg').textContent = 'Create a username first.'; $('nameInput').focus(); return; }
   if (playStarting) return; playStarting = true;
   try {
     Sfx.ensure();
@@ -6527,8 +6543,8 @@ function beginPlay() {
   startGame();
 }
 // As an app (APK, opened with ?app) it goes straight into VR: opening the app counts as the click VR needs. There's no page
-// to type a name on, so newcomers get a default name (Y menu to change it). If VR doesn't start, PLAY GAME is there.
-function appStart() { if (gameStarted || playStarting) return; if (!PROFILE.named) { PROFILE.save('gorilla' + Math.floor(1000 + Math.random() * 90000), true); profileUi(); } playGame(true); }
+// to type a name on, so newcomers make theirs in VR (see NAMING). If VR doesn't start, PLAY GAME is there.
+function appStart() { if (gameStarted || playStarting) return; playGame(true); }
 navigator.xr?.addEventListener?.('sessiongranted', appStart);
 if (new URLSearchParams(location.search).has('app')) setTimeout(appStart, 0);   // (once the whole script has run)
 $('vrBtn').addEventListener('click',playGame);
@@ -7330,12 +7346,13 @@ function modNick(name) {   // staff: another name to be seen with. It stays, in 
   try { if (name) localStorage.setItem('hngt_nick_' + PROFILE.pid, name); else localStorage.removeItem('hngt_nick_' + PROFILE.pid); } catch (_) {}
 }
 STAFF.ready.then(() => { try { const n = STAFF.ok && localStorage.getItem('hngt_nick_' + PROFILE.pid), [ok] = n ? checkName(n) : []; if (ok && !new URLSearchParams(location.search).get('name')) modNick(ok); } catch (_) {} });
-// A rude username: it becomes "gorilla" and some numbers. They can make a new one on the start page.
+// A rude username: it becomes "gorilla" and some numbers. They make a new one on the keyboard.
 const randomName = () => 'gorilla' + Math.floor(1000 + Math.random() * 90000);
 function nameReset(why) {
-  const n = randomName(); PROFILE.save(n, true); MOD.nick = false; MP.me.name = n; profileUi(); if (MP.joined) mpSendPose(true); if (why) mpNotice(`${why} You are ${n} now.`); if (VMENU.open) vmDraw();
+  const n = randomName(); PROFILE.save(n, true); NAMING.made = false; NAMING.text = ''; try { localStorage.removeItem('hngt_made_' + PROFILE.pid); } catch (_) {} MOD.nick = false; MP.me.name = n; profileUi(); if (MP.joined) mpSendPose(true); if (why) mpNotice(`${why} You are ${n} now.`); if (VMENU.open) vmDraw();
 }
 function modMenuToggle() {
+  if (naming()) return;
   if (VMENU.open && MOD_PAGES.includes(VMENU.page)) { vmToggle(false); return; }
   if (!VMENU.open) vmToggle(true);
   VMENU.page = VMENU.modPage || 'mod'; VMENU.note = ''; vmDraw();
@@ -7583,7 +7600,8 @@ function cosThumbs() {
 }
 function vmToggle(on = !VMENU.open) {
   if (!VMENU.mesh) return;
-  VMENU.open = on; if (!on) camClose(); VMENU.mesh.visible = on; VMENU.line.visible = VMENU.dot.visible = false;
+  if (naming()) on = true;   // (first a name: then this only brings the keyboard back in front of you)
+  if (on) hintHide(); VMENU.open = on; if (!on) camClose(); VMENU.mesh.visible = on; VMENU.line.visible = VMENU.dot.visible = false;
   if (on) {
     VMENU.page = 'main'; VMENU.note = ''; VMENU.showId = false; VMENU.closeSure = VMENU.cosTry = null; PREV.anchor = null; PREV.turn = PREV.turnTo = 0;
     const d = camera.getWorldDirection(new THREE.Vector3()); VMENU.yaw = Math.atan2(d.x, d.z);
@@ -7606,7 +7624,7 @@ function vmLobbyText() {
 const vmResetText = () => { if (!MP.joined) return ''; if (ROOM.peace || ROOM.noReset) return (ROOM.peace ? ' · peaceful' : '') + (ROOM.noReset ? ' · no resets' : ` · reset in ${Math.ceil(mapResetIn() / 60000)} min`); if (ROOM.paused != null) return ' · reset paused'; const m = Math.ceil(mapResetIn() / 60000); return ` · map reset in ${m} min`; };
 function vmButton(x, y, w, h, label, act, style = {}) { VMENU.btns.push({ x, y, w, h, label, act, ...style }); }
 // The menu's colours: each page has its own.
-const PAGE_COL = { main: '#f0b429', cam: '#e98b4a', camset: '#3fa39a', camgal: '#e98b4a', camview: '#e98b4a', cos: '#b06cc9', news: '#e98b4a', keypad: '#63a95f', colour: '#e2679b', settings: '#3fa39a', players: '#4f94d4', pl: '#4f94d4', friends: '#4f94d4', rep: '#e98b4a', ban: '#d4574c', banned: '#d4574c', reports: '#e98b4a', repd: '#e98b4a', nick: '#9a63c4', mod: '#9a63c4', dis: '#d4574c', srv: '#3fa39a', me: '#4f94d4', keys: '#f0b429', modsafe: '#e98b4a' };
+const PAGE_COL = { main: '#f0b429', name: '#4f94d4', cam: '#e98b4a', camset: '#3fa39a', camgal: '#e98b4a', camview: '#e98b4a', cos: '#b06cc9', news: '#e98b4a', keypad: '#63a95f', colour: '#e2679b', settings: '#3fa39a', players: '#4f94d4', pl: '#4f94d4', friends: '#4f94d4', rep: '#e98b4a', ban: '#d4574c', banned: '#d4574c', reports: '#e98b4a', repd: '#e98b4a', nick: '#9a63c4', mod: '#9a63c4', dis: '#d4574c', srv: '#3fa39a', me: '#4f94d4', keys: '#f0b429', modsafe: '#e98b4a' };
 function drawKeyIcon(g, x, y, k = 1, col = '#8a5a00') {   // a little key
   g.save(); g.translate(x, y); g.scale(k, k); g.strokeStyle = g.fillStyle = col; g.lineWidth = 6; g.lineCap = 'round';
   g.beginPath(); g.arc(-14, 0, 10, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.moveTo(-4, 0); g.lineTo(24, 0); g.moveTo(14, 0); g.lineTo(14, 9); g.moveTo(23, 0); g.lineTo(23, 11); g.stroke(); g.restore();
@@ -7635,6 +7653,7 @@ function vmDraw() {
       g.beginPath(); g.arc(95, 117, 8, 0, Math.PI); g.fill(); g.fillRect(92, 54, 6, 8);
       if (n) { g.fillStyle = UI_RED; g.beginPath(); g.arc(142, 48, 24, 0, Math.PI * 2); g.fill(); g.fillStyle = '#fff'; g.font = `bold 28px ${UI_FONT.type}`; g.fillText(n > 99 ? '99+' : String(n), 142, 50); }
     };
+  if (naming()) VMENU.page = 'name';
   if (SOCIAL.ban && !['main', 'news', 'settings'].includes(VMENU.page) && !MOD_PAGES.includes(VMENU.page)) VMENU.page = 'main';
   if (VMENU.page === 'main' && SOCIAL.ban) {   // banned: why, how long, and only the notifications, your ID and the settings
     const b = SOCIAL.ban; title('Banned'); vmBell();
@@ -8049,6 +8068,22 @@ function vmDraw() {
     if (VMENU.note) sub(VMENU.note, 840, UI_RED); else sub(MP.mode === 'off' ? 'Friends need multiplayer (you are offline).' : 'Friends only: nobody else can see where you are.', 840, UI_PENCIL);
     vmButton(60, 888, 300, 80, 'Look again', () => { socProbeAll(true); vmDraw(); }, { small: true });
     vmButton(W - 360, 888, 300, 80, 'Back', () => { VMENU.page = 'main'; VMENU.note = ''; VMENU.unfriend = null; vmDraw(); });
+  } else if (VMENU.page === 'name') {
+    // everybody's first time: make a name (there's no way around it)
+    const N = NAMING; if (N.text === null) N.text = PROFILE.name && !DEFAULT_NAME.test(PROFILE.name) ? PROFILE.name.slice(0, 16) : '';
+    title('Make your name'); sub('Point with your right hand, pull the trigger. 3 to 16 letters.');
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(112, 210, 800, 100); inkBox(g, 112, 210, 800, 100, UI_INK, 4);
+    g.fillStyle = UI_INK; fitText(g, N.text + (N.text.length < 16 ? '_' : ''), W / 2, 262, 760, 64, UI_FONT.type, 'bold');
+    const key = (k, x, y, w, act, o) => vmButton(x, y, w, 88, k, () => { act ? act() : N.text.length < 16 && (N.text += !N.caps && N.text && !/ $/.test(N.text) ? k.toLowerCase() : k); N.sure = false; VMENU.note = ''; vmDraw(); }, o || { small: true });
+    ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL_', 'ZXCVBNM'].forEach((r, j) => [...r].forEach((k, i) => key(k, 62 + i * 90, 336 + j * 98, 82)));
+    key('DEL', 62 + 7 * 90, 630, 262, () => { N.text = N.text.slice(0, -1); }, { col: UI_RED, small: true });
+    key(N.caps ? 'BIG: ON' : 'BIG: OFF', 62, 728, 290, () => { N.caps = !N.caps; }, { col: N.caps ? '#2e7d46' : '#7a7266', small: true });
+    key('Space', 372, 728, 590, () => { if (N.text && N.text.length < 16) N.text += ' '; }, { small: true });
+    if (VMENU.note) sub(VMENU.note, 842, N.sure ? UI_INK : UI_RED);
+    vmButton(212, 872, 600, 88, N.sure ? "Yes, that's me!" : 'This is my name', () => {
+      const [n, err] = checkName(N.text); if (!n) { VMENU.note = err; N.sure = false; return vmDraw(); }
+      if (!N.sure) { N.sure = true; VMENU.note = `"${n}": is that right?`; return vmDraw(); }
+      nameMake(n); VMENU.note = ''; vmToggle(false); const go = N.then; N.then = null; if (go) go(); else menuHint(); }, { col: '#2e6b3c' });
   } else if (VMENU.page === 'nick') {
     // staff: type a name to use for now
     if (!STAFF.ok) { VMENU.page = 'main'; return vmDraw(); }
@@ -8183,7 +8218,25 @@ const clockText = () => { try { return new Date().toLocaleTimeString([], { hour:
 const vmMainSig = () => (SOCIAL.ban ? banLeftText(SOCIAL.ban) : '') + clockText() + walletText() + vmLobbyText() + vmResetText();
 let menuLines = (() => { try { return localStorage.getItem('hngt_lines') === '1'; } catch (_) { return false; } })();
 const menuKey = () => menuLines ? 'the 3 lines button' : 'the 3 lines button (or Y)';
+// "Press the 3 lines button": every time you start playing, until you open the menu.
+const HINT = { sprite: null, until: 0 };
+function hintHide() { HINT.until = 0; if (HINT.sprite) HINT.sprite.visible = false; }
+function menuHint() {
+  if (!camera || VMENU.open) return;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 224; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(12, 14, 1008, 206); g.fillStyle = '#f3e27a'; g.fillRect(4, 4, 1008, 206); inkBox(g, 4, 4, 1008, 206, UI_INK, 5);
+  g.fillStyle = '#23262d'; g.beginPath(); g.arc(112, 107, 74, 0, 7); g.fill(); g.fillStyle = '#fff'; for (const y of [80, 102, 124]) g.fillRect(76, y, 72, 11);   // the button
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = UI_INK; fitText(g, 'Press the 3 lines button', 606, 72, 790, 56, UI_FONT.type, 'bold'); fitText(g, 'on your left controller to open the menu', 606, menuLines ? 142 : 126, 790, 36, UI_FONT.type, 'bold'); if (!menuLines) { g.fillStyle = UI_PENCIL; fitText(g, "(Y works too if that button doesn't)", 606, 176, 790, 28, UI_FONT.type); }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  if (!HINT.sprite) { HINT.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true, toneMapped: false })); HINT.sprite.renderOrder = 21; HINT.sprite.scale.set(0.66, 0.144, 1); HINT.sprite.position.set(0, 0.14, -1); camera.add(HINT.sprite); }
+  else { HINT.sprite.material.map.dispose(); HINT.sprite.material.map = tex; }
+  HINT.sprite.visible = true; HINT.until = performance.now() + 15000;
+}
 function vmUpdate() {
+  if (HINT.until && performance.now() > HINT.until) hintHide();
+  if (naming() && VMENU.mesh) {   // the keyboard stays up, and comes along when you turn away from it
+    const d = camera.getWorldDirection(_hmT); if (!VMENU.open || VMENU.page !== 'name') vmToggle(true); else { let a = Math.atan2(d.x, d.z) - VMENU.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > 1.1) VMENU.yaw += a; }
+  }
   // The 3 lines button (left controller, button 7) opens and closes the menu. Y (button 5) does too, but only until the
   // 3 lines button has worked once on this headset: some browsers keep that button for themselves, and then Y is the only way.
   let y = false;
@@ -8333,7 +8386,7 @@ function camTalk() {   // your mouth moves when you talk
 function camDrawInto(w, h) {
   camTargets(w, h); const r = renderer, S = CAM.s, C = CAM.cam, back = [], hide = o => { if (o?.visible) { o.visible = false; back.push(() => { o.visible = true; }); } };
   C.aspect = w / h; C.fov = S.shape === 'wide' ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(S.fov) / 2) * 0.72)) : S.fov; C.far = camera.far; C.position.copy(CAM.p); C.quaternion.copy(CAM.q); C.updateProjectionMatrix(); C.updateMatrixWorld(true);
-  if (!S.menu) { hide(VMENU.mesh); hide(VMENU.line); hide(VMENU.dot); } hide(CAM.body); hide(CAM.hud); hide(mpNoticeSprite); hide(SET_LIVE.sprite); if (!S.tags) for (const p of MP.peers.values()) hide(p.avatar.tag);
+  if (!S.menu) { hide(VMENU.mesh); hide(VMENU.line); hide(VMENU.dot); } hide(CAM.body); hide(CAM.hud); hide(mpNoticeSprite); hide(HINT.sprite); hide(SET_LIVE.sprite); if (!S.tags) for (const p of MP.peers.values()) hide(p.avatar.tag);
   const nb = NB.rig?.root.visible, me = nb ? NB.rig : RIG.local?.root.visible ? RIG.local : null;
   if (me && S.view === 'fp') { const b = me.b.head; if (b) { const was = b.scale.clone(); b.scale.setScalar(1e-4); me.root.updateMatrixWorld(true); back.push(() => { b.scale.copy(was); me.root.updateMatrixWorld(true); }); } }   // (no head round the camera)
   else if (me && !nb) { const R = camRigReady(); if (R) { hide(RIG.local.root); R.root.visible = true; back.push(() => { R.root.visible = false; }); poseRig(R, headWorld(_bH), _headQuat, gorillaBody.yaw, _rigPos, _rigQuat, _rigCurl); handBusy(R, !!RIG.local.handBusy); setMouth(R, camTalk()); R.root.updateMatrixWorld(true); } }
@@ -9229,7 +9282,7 @@ function enemyTargets() {
 
 // Test hook: drive the locomotion with scripted poses (only with ?gtdebug in the URL).
 if(new URLSearchParams(location.search).has('gtdebug')) {
-  window.__gt = { get frameNow(){ return frameNow; }, keyHandPos, CAM, camOn, camDrawInto, camPhotoPress, camRecPress, camDrop, camGrab, camLetGo, camRefresh, camSize, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
+  window.__gt = { get frameNow(){ return frameNow; }, NAMING, HINT, naming, nameNeeded, checkName, PROFILE, keyHandPos, CAM, camOn, camDrawInto, camPhotoPress, camRecPress, camDrop, camGrab, camLetGo, camRefresh, camSize, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
     setStarted(v){ gameStarted=v; }, MP, mpJoin, enemyTargets, startGame, setDoorGroup, KEY, drawers, interact, setDrawer, keyTryPickup, unlockBasement, get hideState(){ return hideState; }, get hidden(){ return cupboardHidden; }, playerFeet, playerHead, get hideSpots(){ return hideSpots; } };
 }
 

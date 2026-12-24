@@ -709,3 +709,6 @@ SOUNDS (update)
     unlocking, drawers, hiding, traps, being spotted, the car's engine and horn. To give one a sound, add its file to SOUND_FILES.
 TESTERS (update)
   - Players with the Tester title own the early access items (badge and yellow sun hat) and wear the badge the first time.
+NAMES (update)
+  - Everybody makes their own name once, on a keyboard in VR, before they join a lobby (players who had one: it's typed in already).
+    Not allowed: "gorilla" + numbers, rude names, staff names. After that, every start shows "Press the 3 lines button" for 15 s.
