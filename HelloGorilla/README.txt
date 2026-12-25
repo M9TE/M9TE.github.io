@@ -718,3 +718,9 @@ TESTERS (update)
 NAMES (update)
   - Everybody makes their own name once, on a keyboard in VR, before they join a lobby (players who had one: it's typed in already).
     Not allowed: "gorilla" + numbers, rude names, staff names. After that, every start shows "Press the 3 lines button" for 15 s.
+
+UPDATES (new)
+  - The game looks for a newer version by itself when it opens, and loads it before you start.
+  - If an update comes out while you play, you get a message, and the menu has a green "Update now" button. You choose when.
+  - Nobody has to install the app again for an update.
+  - For whoever puts a new version on the website: upload index.html and version.json together. The build number in both must be the same.

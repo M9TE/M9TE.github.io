@@ -89,6 +89,25 @@
   @media(max-width:650px) { .panel { padding:40px 20px 28px 64px; } #buttons { left:12px; right:12px; max-width:none; } button { padding:9px; font-size:11px; } #prompt { bottom:17%; } }
 </style>
 <script>
+/* Updates: version.json on the website says which version is the newest. When the page opens and there's a newer one, it is
+   loaded at once (past the browser's saved copy), before you're in the game. While you play it only tells you, and the menu
+   gets an "Update now" button. It never loads itself again for the same version twice, so it can't go round in circles. */
+window.UPD = { build: 20261225190940, next: 0, found: false, done: false, leaving: false, play: false, at: 0, busy: null, tell: null,
+  check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
+  async look() {
+    if (!/^https?:$/.test(location.protocol)) return; this.at = Date.now();
+    const r = await fetch('version.json?t=' + this.at, { cache: 'no-store' }); if (!r.ok) return;
+    const n = +(await r.json()).build; if (!(n > this.build) || !(n > this.next)) return; this.found = true; this.say('New update! Loading it...');
+    const page = await (await fetch(location.pathname + location.search, { cache: 'reload' })).text();   // (this also replaces the saved copy)
+    if (page.includes('window.UPD = { build: ' + n + ',')) { this.next = n; this.tell?.(); }   // the website can need a moment until every file is the new one
+  },
+  say(t) { const e = document.getElementById('vrMsg'); if (e && !this.play) e.textContent = t; },
+  mark() { const n = String(this.next); try { if (sessionStorage.getItem('hngt_upd') === n) return false; sessionStorage.setItem('hngt_upd', n); return sessionStorage.getItem('hngt_upd') === n; } catch (_) { return false; } },
+  go() { this.mark(); this.leaving = true; location.reload(); },
+};
+UPD.first = UPD.check().then(n => { if (n && !UPD.play && UPD.mark()) { UPD.leaving = true; location.reload(); } else if (UPD.found) UPD.say(''); UPD.done = true; });
+</script>
+<script>
 // Reads a "move" save (see "Move to the app" below); null if it isn't a proper one.
 function hnMoveRead(t) {
   try { if (t.length > 400000) return null; const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))), out = {}; if (d.v !== 1 || !/^HN-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(d.pid) || !d.o || typeof d.o !== 'object') return null;
@@ -3757,7 +3776,7 @@ function playerHead(out=new THREE.Vector3()) {
 }
 
 function startGame() {
-  gameStarted=true; document.body.classList.add('playing'); startScreen.style.display='none'; loading.style.display='none';
+  gameStarted=UPD.play=true; document.body.classList.add('playing'); startScreen.style.display='none'; loading.style.display='none';
   // Straight into a random multiplayer lobby (single player is in the Y menu). Tests can pick a mode first.
   // (someone without a name of their own makes one first)
   const go = () => { if (MP.joined) playMode = 'multi';
@@ -6478,7 +6497,8 @@ async function startXRSession() {
     return true;
   } catch(e) {
     const blocked = inIframe && /security|allow|permission|policy|feature/i.test((e.name||'')+' '+(e.message||''));
-    showVrMessage('Could not enter VR: '+e.message+(blocked||inIframe?IFRAME_HINT:''), true);
+    if (UPD.fresh && !blocked) showVrMessage('Updated! You have the newest version. Press PLAY GAME.');   // (after loading itself again, a headset may want a click first)
+    else showVrMessage('Could not enter VR: '+e.message+(blocked||inIframe?IFRAME_HINT:''), true);
     return false;
   }
 }
@@ -6594,7 +6614,7 @@ profileUi(); walletLoad();
 // PLAY GAME: into VR at once (the click allows it), load in VR, then straight into a multiplayer lobby.
 async function playGame(auto) {
   if (auto !== true && !PROFILE.named && !new URLSearchParams(location.search).has('gtdebug')) { profileUi(); $('nameMsg').textContent = 'Create a username first.'; $('nameInput').focus(); return; }
-  if (playStarting) return; playStarting = true;
+  if (playStarting || UPD.leaving) return; playStarting = UPD.play = true;
   try {
     Sfx.ensure();
     if (vrSupported === null && navigator.xr) { try { vrSupported = await navigator.xr.isSessionSupported('immersive-vr'); } catch (_) { vrSupported = false; } }
@@ -6627,11 +6647,27 @@ function beginPlay() {
 }
 // As an app (APK, opened with ?app) it goes straight into VR: opening the app counts as the click VR needs. There's no page
 // to type a name on, so newcomers make theirs in VR (see NAMING). If VR doesn't start, PLAY GAME is there.
-function appStart() { if (gameStarted || playStarting) return; playGame(true); }
+const UPD = window.UPD;   // (see the top of the page)
+async function appStart() {
+  const t0 = Date.now(); while (!UPD.done && Date.now() - t0 < (UPD.found ? 10000 : 1500)) await new Promise(q => setTimeout(q, 40));   // first see if there's an update
+  if (gameStarted || playStarting || UPD.leaving) return; playGame(true);
+}
 navigator.xr?.addEventListener?.('sessiongranted', appStart);
 if (new URLSearchParams(location.search).has('app')) setTimeout(appStart, 0);   // (once the whole script has run)
 $('vrBtn').addEventListener('click',playGame);
 $('playBtn').addEventListener('click',playGame);
+// An update while you play: a message now and then, and a button in the menu. You choose when.
+let updTold = -1e9;
+function updTell() {
+  if (!UPD.next || !gameStarted || performance.now() - updTold < 600000) return; updTold = performance.now();
+  mpNotice('New update! Open the menu and press "Update now".'); if (VMENU.open && VMENU.page === 'main') vmDraw();
+}
+UPD.tell = updTell;
+function updNow() { VMENU.note = 'Loading the new version...'; vmDraw(); try { mpLeave(); } catch (_) {} setTimeout(() => UPD.go(), 150); }
+function updHeard(b) { if (Number.isSafeInteger(b) && b > UPD.build && !UPD.next && Date.now() - UPD.at > 30000) UPD.check(); }   // somebody here has a newer game: is there one for me?
+setInterval(() => { if (Date.now() - UPD.at > 180000) UPD.check(); updTell(); }, 5000);
+{ let was = null; try { was = sessionStorage.getItem('hngt_upd'); if (was === String(UPD.build)) sessionStorage.removeItem('hngt_upd'); } catch (_) {}
+  if (was === String(UPD.build)) { UPD.fresh = true; const t = setInterval(() => { if (gameStarted && worldReady) { clearInterval(t); setTimeout(() => mpNotice('Updated! You have the newest version.'), 6000); } }, 500); } }
 // Tests: choose single player or multiplayer before startGame().
 function pickMode(m) { playMode = m; if (m === 'single') mpLeave(); }
 // Check up front so an itch.io frame that blocks VR shows the new-tab button right away.
@@ -6757,7 +6793,7 @@ async function mpJoin() {
     t.handlers.message = mpOnMessage;
     t.handlers.stream = (stream, id) => { if (id) voiceAttach(id, stream); };
     if (VOICE.stream) t.addStream?.(VOICE.stream);
-    t.handlers.join = id => { mpPeer(id); setTimeout(srvPush, 400); mpSendPose(true, id); staffProve(id); if (VOICE.stream) t.addStream?.(VOICE.stream, id); DIR.lastSent = 0; if (mpSpeaksFor(id)) { mpSendSnapshot(id); mpSend(roomMsg(), id); bnRoundSay(id); } throwables.forEach((h, i) => { if (h.held >= 0) mpSend({ t: 'tg', i, h: handSide(h.held), ...(h.fit && h.relQ ? { q: h.relQ.toArray().map(v => +v.toFixed(3)), e: +h.fit.e.toFixed(3) } : {}) }, id); }); mpNotice(`A player joined · ${MP.count()} in the lobby`); };
+    t.handlers.join = id => { mpPeer(id); mpSend({ t: 'ver', b: UPD.build }, id); setTimeout(srvPush, 400); mpSendPose(true, id); staffProve(id); if (VOICE.stream) t.addStream?.(VOICE.stream, id); DIR.lastSent = 0; if (mpSpeaksFor(id)) { mpSendSnapshot(id); mpSend(roomMsg(), id); bnRoundSay(id); } throwables.forEach((h, i) => { if (h.held >= 0) mpSend({ t: 'tg', i, h: handSide(h.held), ...(h.fit && h.relQ ? { q: h.relQ.toArray().map(v => +v.toFixed(3)), e: +h.fit.e.toFixed(3) } : {}) }, id); }); mpNotice(`A player joined · ${MP.count()} in the lobby`); };
     t.handlers.leave = id => { modPeerLeft(id); DIR.lastSent = 0; if (KEY.state === 'peer' && KEY.peer === id) keyHome(false); for (const th of throwables) if (th.peer === id) dropFromPeer(th); voiceDetach(id); const p = MP.peers.get(id); if (p) { mpFreePeer(p); MP.peers.delete(id); mpRefreshTags(); mpNotice(`${p.name} left · ${MP.count()} in the lobby`); } };
     t.handlers.full = async () => {   // lobby full: try the next one
       if (MP.peers.size || MP.transport !== t) return;
@@ -7805,7 +7841,8 @@ function vmDraw() {
     const nReq = Object.keys(SOCIAL.incoming).length;
     vmButton(R, 666, w, h, nReq ? `Friends (${nReq} new)` : 'Friends', () => { VMENU.page = 'friends'; VMENU.fPage = 0; VMENU.note = ''; socProbeAll(); vmDraw(); }, { col: nReq ? '#c0612b' : '#2b5d8a' });
     vmBell();
-    if (STAFF_PUB[PROFILE.pid]?.code && !STAFF.ok && !VMENU.showId) vmButton(262, 758, 500, 78, 'Type my staff code', () => vmKeypad('staff'), { col: '#c0612b' });
+    if (UPD.next && !VMENU.showId) vmButton(262, 758, 500, 78, UPD.leaving ? 'Updating...' : 'Update now', updNow, { col: '#2e7d46' });
+    else if (STAFF_PUB[PROFILE.pid]?.code && !STAFF.ok && !VMENU.showId) vmButton(262, 758, 500, 78, 'Type my staff code', () => vmKeypad('staff'), { col: '#c0612b' });
     else if (VMENU.showId) sub(`${MP.me.name}  ·  ID ${PROFILE.pid}`, 800, UI_INK);
     else sub(VMENU.note || (VOICE.stream ? 'Voice chat on: players near you hear you.' : 'Voice chat: allow the microphone.'), 800, UI_PENCIL);
     vmButton(56, 852, 220, 84, VMENU.showId ? 'Hide my ID' : 'Show my ID', () => { VMENU.showId = !VMENU.showId; vmDraw(); }, { small: true });
@@ -8354,7 +8391,7 @@ function vmPress(px, py) {
 }
 function vmClick(hand) { if (!VMENU.open) return; const h = vmHit(hand); if (h) vmPress(h.px, h.py); }
 const clockText = () => { try { return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date().toTimeString().slice(0, 5); } };
-const vmMainSig = () => (SOCIAL.ban ? banLeftText(SOCIAL.ban) : '') + clockText() + walletText() + vmLobbyText() + vmResetText();
+const vmMainSig = () => UPD.next + (SOCIAL.ban ? banLeftText(SOCIAL.ban) : '') + clockText() + walletText() + vmLobbyText() + vmResetText();
 let menuLines = (() => { try { return localStorage.getItem('hngt_lines') === '1'; } catch (_) { return false; } })();
 const menuKey = () => menuLines ? 'the 3 lines button' : 'the 3 lines button (or Y)';
 // "Press the 3 lines button": every time you start playing, until you open the menu.
@@ -9166,6 +9203,7 @@ function mpOnMessage(m, from) {
       if (MP.isPublic == null && (m.pv === 0 || m.pv === 1)) MP.isPublic = m.pv === 0;   // joined by code: the others know if this lobby is private
       if ((m.n && m.n !== (p.rawName ?? p.name)) || (typeof m.id === 'string' && m.id !== p.pid)) { if (typeof m.id === 'string') p.pid = m.id.slice(0, 12); p.rawName = m.n; p.name = cleanName(m.n || p.name, p.pid); if (p.stfMsg) staffCheckPeer(p); mpNameTag(p); mpRefreshTags(); } if (m.c && m.c !== p.color) { p.color = m.c; p.avatar.fur.color.set(m.c); setRigColor(p.avatar.rig, m.c); } if (typeof m.cs === 'string' && m.cs !== p.cs) { p.cs = m.cs; mpPeerCosmetics(p); } break; }
     case 'bnc': case 'bng': case 'bnr': case 'bnq': bnNet(m, from); break;
+    case 'ver': updHeard(m.b); break;
     case 'fr': case 'fa': socOnLobby(m, from); break;
     case 'stf': { const p = mpPeer(from); p.stfMsg = m; staffCheckPeer(p); break; }
     case 'rep': repReceived(m, from); break;
