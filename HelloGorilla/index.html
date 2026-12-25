@@ -267,7 +267,7 @@ let playMode = null, mpCaughtUntil = 0;
 const controllers = [], grips = [];
 // Rays notice everything, also things that aren't being drawn right now (see CULL).
 function newRay() { const r = new THREE.Raycaster(); r.layers.enableAll(); return r; }
-const raycaster = newRay();
+const raycaster = newRay(); raycaster.firstHitOnly = true;   // (only the nearest wall is ever asked for: much less to work out)
 let solidMeshes = [];           // collider meshes used by enemy raycasts
 const yardProps = new THREE.Group();
 // Street between the Neighbor's yard (his front fence is at z = 8) and Nicky's house across it.
@@ -1047,6 +1047,20 @@ const Sfx = (() => {
     const t = audioCtx.currentTime;
     if (p.positionX) { p.positionX.setTargetAtTime(_e.x, t, 0.04); p.positionY.setTargetAtTime(_e.y, t, 0.04); p.positionZ.setTargetAtTime(_e.z, t, 0.04); } else p.setPosition(_e.x, _e.y, _e.z);
   }
+  // A car engine you hear coming (made in code): move() every frame, pitch drops as it passes you.
+  function engine() {
+    if (!audioCtx || !master) return null;
+    const p = panner(6, 1.1), g = audioCtx.createGain(), lp = audioCtx.createBiquadFilter(), t0 = audioCtx.currentTime; lp.type = 'lowpass'; lp.frequency.value = 900;
+    g.gain.value = 0; g.gain.setTargetAtTime(1.3, t0, 0.3); lp.connect(g).connect(p).connect(fxBus);
+    const os = [[62, 'sawtooth', 0.5], [93.5, 'sawtooth', 0.28], [31, 'square', 0.3]].map(([f, type, v]) => { const o = audioCtx.createOscillator(), a = audioCtx.createGain(); o.type = type; o.frequency.value = f; a.gain.value = v; o.connect(a).connect(lp); o.start(); return [o, f]; });
+    const n = audioCtx.createBufferSource(), nf = audioCtx.createBiquadFilter(), ng = audioCtx.createGain(); n.buffer = noiseBuf; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 700; nf.Q.value = 0.6; ng.gain.value = 0.55; n.connect(nf).connect(ng).connect(g); n.start();
+    let last = null, at = 0;
+    return {
+      move(pos) { place(p, pos, 0.6); const d = playerHead(_h).distanceTo(pos), now = audioCtx.currentTime; if (last !== null && now - at > 0.08) { const k = THREE.MathUtils.clamp(1 - (d - last) / (now - at) / 343 * 1.8, 0.75, 1.3); for (const [o, f] of os) o.frequency.setTargetAtTime(f * k * 2, now, 0.08); last = d; at = now; } else if (last === null) { last = d; at = now; } },
+      horn() { const t = audioCtx.currentTime + 0.02; for (const [a, l] of [[0, 0.22], [0.32, 0.75]]) for (const hz of [392, 494]) tone(p, 'square', hz, hz, t + a, 0.015, 0.22, l); },
+      stop() { const t = audioCtx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.15); for (const [o] of os) o.stop(t + 1); n.stop(t + 1); setTimeout(() => p.disconnect(), 1500); },
+    };
+  }
   function ensure() {
     try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume?.(); } catch (_) { return null; }
     if (!master) {
@@ -1209,7 +1223,7 @@ const Sfx = (() => {
     if (activeEnemy && (chaseOn || chaseGain.gain.value > 0.002)) place(chasePan, chaseMusicFrom().position, 1.5);
   }
   function volumes() { if (!master) return; const t = audioCtx.currentTime; for (const [b, v] of [[master, 0.9 * SET.master], [fxBus, SET.fx], [musBus, SET.music], [ambBus, SET.amb]]) b.gain.setTargetAtTime(v, t, 0.03); }
-  return { volumes, get buses() { return { master, fxBus, musBus, ambBus }; }, ensure, get chasePan() { return chasePan; }, play, step, tap, setChase, update, setLoop, restartLoop, get loops() { return loops; }, get insideNeighbor() { return insideNeighbor; }, get chaseOn() { return chaseOn; } };
+  return { volumes, get buses() { return { master, fxBus, musBus, ambBus }; }, ensure, engine, get chasePan() { return chasePan; }, play, step, tap, setChase, update, setLoop, restartLoop, get loops() { return loops; }, get insideNeighbor() { return insideNeighbor; }, get chaseOn() { return chaseOn; } };
 })();
 window.addEventListener('pointerdown', () => Sfx.ensure(), { once: true });
 
@@ -2007,10 +2021,10 @@ function fitCharacter(model, targetHeight) {
   return new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
 }
 // Height of the walkable surface below (x, fromY, z), or null.
-const _downDir = new THREE.Vector3(0,-1,0);
+const _downDir = new THREE.Vector3(0,-1,0), _downRay = newRay();   // (needs every surface below, not only the first)
 function groundHeightAt(x, z, fromY, maxDrop=4, meshes=solidMeshes) {
-  raycaster.set(new THREE.Vector3(x,fromY,z),_downDir); raycaster.near=0; raycaster.far=maxDrop;
-  const hits=raycaster.intersectObjects(meshes,false);
+  _downRay.set(new THREE.Vector3(x,fromY,z),_downDir); _downRay.near=0; _downRay.far=maxDrop;
+  const hits=_downRay.intersectObjects(meshes,false);
   for(const h of hits) {
     if(!h.face) return h.point.y;
     const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);
@@ -3053,13 +3067,13 @@ function rushStart(d, k, fromNet = false, seed = Math.floor(Math.random() * 1e6)
   d = d < 0 ? -1 : 1; k = Math.abs(k | 0) % RUSH.tpl.length; seed = Math.abs(seed | 0) || 1;
   const R = seeded(seed), pi = RUSH.pool.findIndex(o => o.userData.k === k), obj = pi >= 0 ? RUSH.pool.splice(pi, 1)[0] : RUSH.tpl[k].clone();
   obj.userData.k = k; if (!obj.parent) scene.add(obj);
-  RUSH.runs.push({ d, k, obj, z: ROAD_Z + d * 1.85, amp: 0.35 + R() * 0.5, f1: 6.283 / (34 + R() * 26), f2: 6.283 / (75 + R() * 40), ph: R() * 6.283, at: performance.now(), px: -d * RUSH.HALF });
+  RUSH.runs.push({ d, k, obj, z: ROAD_Z + d * 1.85, amp: 0.35 + R() * 0.5, f1: 6.283 / (34 + R() * 26), f2: 6.283 / (75 + R() * 40), ph: R() * 6.283, at: performance.now(), px: -d * RUSH.HALF, snd: RUSH.runs.length < 3 ? Sfx.engine() : null, honk: false });
   if (!fromNet && MP.joined) mpSend({ t: 'car', d, k, s: seed });
   return true;
 }
-const _ruF = new THREE.Vector3();
+const _ruF = new THREE.Vector3(), _ruP = new THREE.Vector3();
 const rushZ = (r, x) => r.z + roadBend(x) + r.amp * (0.65 * Math.sin(x * r.f1 + r.ph) + 0.35 * Math.sin(x * r.f2 + r.ph * 2));   // it swerves a little in its lane
-function rushEnd(r) { r.obj.visible = false; const i = RUSH.runs.indexOf(r); if (i >= 0) RUSH.runs.splice(i, 1); RUSH.pool.push(r.obj); }
+function rushEnd(r) { r.obj.visible = false; r.snd?.stop(); const i = RUSH.runs.indexOf(r); if (i >= 0) RUSH.runs.splice(i, 1); RUSH.pool.push(r.obj); }
 function rushUpdate() {
   if (MP.isHost() && gameStarted && elapsed > RUSH.nextAt) { RUSH.nextAt = elapsed + 50 + Math.random() * 70; rushStart(Math.random() < 0.5 ? -1 : 1, Math.random() * RUSH.tpl.length); }
   for (const r of [...RUSH.runs]) rushDrive(r);
@@ -3070,8 +3084,9 @@ function rushDrive(r) {
   const y = YARD_Y + roadHeight(x) + 0.02, z = rushZ(r, x), turn = Math.atan2(rushZ(r, x + r.d * 1.5) - rushZ(r, x - r.d * 1.5), 3);   // its nose points where it's going
   r.obj.visible = true; r.obj.position.set(x, y, z);
   r.obj.rotation.set(-Math.atan2(roadHeight(x + r.d) - roadHeight(x - r.d), 2), r.d * (Math.PI / 2 - turn), -r.d * turn * 0.35, 'YXZ');
- 
-  const f = playerFeet(_ruF);
+  _ruP.set(x, y, z); r.snd?.move(_ruP);
+  const f = playerFeet(_ruF), onRoad = p => p.z > STREET.curbNear - 0.3 && p.z < STREET.curbFar + 0.3 && p.y - y < 2 && (p.x - x) * r.d > 0 && (p.x - x) * r.d < 105;
+  if (!r.honk && (onRoad(f) || [...MP.peers.values()].some(q => q.ready && onRoad(q.feet)))) { r.honk = true; r.snd?.horn(); }
   const a = Math.min(r.px, x) - 2.75, b = Math.max(r.px, x) + 2.75; r.px = x;
   if (gameStarted && !cupboardHidden && !jumpscare.active && elapsed - RUSH.hitAt > 1.5 && f.x > a && f.x < b && Math.abs(f.z - z) < 1.3 && f.y - y < 1.5) {
     RUSH.hitAt = elapsed; launchPlayer(r.d * 15, 10.5, (f.z >= z ? 1 : -1) * (2 + Math.random() * 3));
@@ -3398,6 +3413,8 @@ function treeLod(first = false) {
 const VIEW = { on: false, p: new THREE.Vector3(), d: new THREE.Vector3() };
 function viewUpdate() { VIEW.on = renderer.xr.isPresenting || VIEW.test; if (VIEW.on) { camera.getWorldPosition(VIEW.p); camera.getWorldDirection(VIEW.d); } }
 function inView(x, y, z, r) { if (!VIEW.on || camLive() && camSees(x, y, z, r)) return true; const dx = x - VIEW.p.x, dy = y - VIEW.p.y, dz = z - VIEW.p.z, l = Math.sqrt(dx * dx + dy * dy + dz * dz); return l < r + 5 || dx * VIEW.d.x + dy * VIEW.d.y + dz * VIEW.d.z > l * 0.2 - r; }
+// An animation nobody can see right now (he's behind you, or a wall of the map away) moves on five times a second instead of every frame.
+function mixStep(mixer, e, dt) { if (!mixer) return; const t = mixer.userDt = (mixer.userDt || 0) + dt; if (t < 0.2 && e.visible && !inView(e.position.x, e.position.y + 1.1, e.position.z, 2.2)) return; mixer.userDt = 0; mixer.update(t); }
 function treeView() {   // the full trees behind you aren't drawn
   const L = WOOD.list; if (!L) return; let n = 0, key = 0; for (let i = 0; i < L.length; i++) { const t = L[i], v = inView(t.x, t.y + 5, t.z, 7); t.v = v; if (v) { n++; key = (key * 31 + i + 1) | 0; } }
   if (key === WOOD.key) return; WOOD.key = key; for (const im of WOOD.real) { let k = 0; for (const t of L) if (t.v) im.setMatrixAt(k++, t.m); im.count = n; im.instanceMatrix.needsUpdate = true; }
@@ -3969,7 +3986,7 @@ function keyPickUp(i) {
   if (MP.joined) mpSend({ t: 'k', s: 'h', h: handSide(i) });
 }
 function keyTryPickup(i) {
-  if (KEY.state !== 'home' || !KEY.obj) return false;
+  if (KEY.state !== 'home' || !KEY.obj || keyCool(KEY)) return false;
   const hp = keyHandPos(i, new THREE.Vector3());
   if (hp.distanceTo(KEY.obj.position) > 0.55 && playerHead().distanceTo(KEY.obj.position) > 1.3) return false;
   keyPickUp(i); promptEl.textContent = 'You have the basement key! Touch it to the lock on the basement door.'; return true;
@@ -4054,6 +4071,38 @@ function exitHide() {
   Sfx.play('hide', ex, 5);
   promptEl.textContent = 'You got out.'; statusEl.textContent = 'The Neighbor is searching for you.';
 }
+// Whoever just came out of the closet he's at.
+const pulledFrom = (all, spot, e) => all.find(t => !t.hidden && t.feet.z <= SAFE_Z && Math.hypot(t.feet.x - spot.x, t.feet.z - spot.z) < 2.5 && Math.hypot(t.feet.x - e.position.x, t.feet.z - e.position.z) < 3.5 && Math.abs(t.feet.y - e.userData.groundY) < 1.5);
+// Found in a closet: you're out in front of it, and he can catch you a second later. Run!
+let pulledUntil = -9;
+function pulledOut() { exitHide(); pulledUntil = elapsed + 1; Sfx.play('spotted'); mpNotice('He found you! RUN!'); }
+/* ---- Nobody keeps the keys for themselves ----
+   Carry a key off his property and it stays behind at the edge. After a minute it slips out of your hand, and for ten
+   seconds you can't pick it up again, so somebody else gets a go. */
+const KEEP = { max: 60, cool: 10, m: new Map() };
+const keepOf = k => { let o = KEEP.m.get(k); if (!o) KEEP.m.set(k, o = { t: 0, off: 0, cool: -9, last: new THREE.Vector3(), has: false, warned: false }); return o; };
+const keyCool = k => elapsed < (KEEP.m.get(k)?.cool ?? -9);
+function keyDropAt(p, fromNet = false) {   // the basement key lies on the floor there, for anybody
+  KEY.state = 'home'; KEY.peer = null; KEY.inner.position.set(0, 0.016, 0.15); KEY.inner.rotation.set(-Math.PI / 2, 0, 0);
+  KEY.obj.position.set(p.x, (groundHeightAt(p.x, p.z, p.y + 0.6, 6) ?? p.y) + 0.01, p.z); KEY.obj.rotation.set(0, KEY.homeYaw, 0); KEY.obj.visible = true;
+  if (!fromNet && MP.joined) mpSend({ t: 'k', s: 'd', p: KEY.obj.position.toArray().map(v => +v.toFixed(3)) });
+}
+const _kpF = new THREE.Vector3();
+function keepRules(dt) {
+  if (!gameStarted || !KEY.obj) return; const f = playerFeet(_kpF), ok = onProperty(f) || inBasement(f) || !!PZ.trunkSpot && Math.hypot(f.x - PZ.trunkSpot.x, f.z - PZ.trunkSpot.z) < 4;   // (the red car stands half in his fence: its trunk counts too)
+  for (const k of [KEY, PZ.tools.carkey, PZ.tools.rrkey]) {
+    if (!k) continue; const o = keepOf(k), mine = k === KEY ? KEY.state === 'held' : k.held >= 0 || k.stuck >= 0;
+    if (!mine) { o.off += dt; if (o.off > KEEP.cool) { o.t = 0; o.warned = false; } o.has = false; continue; }
+    o.off = 0; o.t += dt; if (ok || !o.has) { o.last.copy(f); o.has = true; }
+    if (o.t > KEEP.max - 10 && !o.warned) { o.warned = true; mpNotice("You'll drop the key in 10 seconds. Use it!"); }
+    if (ok && o.t < KEEP.max) continue;
+    if (k === KEY) keyDropAt(o.last);
+    else if (k.held >= 0) { k.fit = null; k.obj.position.copy(o.last); k.obj.position.y += 0.4; releaseThrowable(k.held, new THREE.Vector3()); }
+    else { k.obj.position.copy(o.last); k.obj.position.y += 0.4; magnetTrigger(k.stuck, false); }
+    o.cool = elapsed + KEEP.cool; o.t = 0; o.has = false; o.warned = false;
+    mpNotice(ok ? 'You held the key for a minute and dropped it. Somebody else can take it now.' : "Keys stay on his property! You dropped it at the edge.");
+  }
+}
 /* ---- Glass that breaks, things you throw, and the Neighbor's TV -------------------------------
    Window glass is not part of the merged house collider: each pane has its own collider so it can be
    taken away when the pane breaks. Small things on the furniture and cardboard boxes can be grabbed
@@ -4121,7 +4170,7 @@ function grabThrowable(hand, idx = -1) {
   if (throwables.some(t => t.held === hand)) return false;
   const hp = keyHandPos(hand, new THREE.Vector3());
   if (idx < 0) idx = nearestThrowable(hp, renderer.xr.isPresenting ? 0.45 : 1.4);
-  if (idx < 0) return false;
+  if (idx < 0 || keyCool(throwables[idx])) return false;
   const t = throwables[idx]; t.held = hand; t.resting = false; t.hist.length = 0; t.v.set(0, 0, 0); t.stuck = -1; t.pulling = false; t.drawer = -1;
   // Held by its middle in the palm, turned the way it was picked up (relative to the hand), and it glides
   // into the hand over a moment instead of jumping.
@@ -4578,7 +4627,7 @@ function updateMagnet(dt) {
   // pick up new things in the beam
   for (let i = 0; i < throwables.length; i++) {
     const t = throwables[i];
-    if (t === mg || t.held >= 0 || t.peer || t.used || t.hidden || t.stuck >= 0 || t.pulling !== undefined && t.pulling !== false) continue;
+    if (t === mg || t === PZ.tools.rrkey || keyCool(t) || t.held >= 0 || t.peer || t.used || t.hidden || t.stuck >= 0 || t.pulling !== undefined && t.pulling !== false) continue;
     _mt.copy(t.obj.position); _mt.y += t.h / 2;
     const d = _mt.distanceTo(_mz); if (d > 7) continue;
     const through = inPickRoom(t.obj.position) && _mz.z < BACK_HOLE.zOut;
@@ -4947,7 +4996,16 @@ function predictGoal(last, vel, out) {
 }
 // ---- Enemy navigation agent (follows A* paths over the nav grid)
 const _ePos = new THREE.Vector3();
-function makeAgent() { return { path: null, idx: 0, goal: new THREE.Vector3(1e9,0,0), goalNode: -1, repathAt: 0, stuckCheckAt: 0, stuckPos: new THREE.Vector3(), lookTarget: -1, failed: false }; }
+function makeAgent() { return { path: null, idx: 0, goal: new THREE.Vector3(1e9,0,0), goalNode: -1, repathAt: 0, stuckCheckAt: 0, stuckPos: new THREE.Vector3(), lookTarget: -1, failed: false, stuckN: 0 }; }
+// In a wall, behind furniture or on a spot with no way out? He slides back onto the nearest real floor.
+function wallRescue(e, dt) {
+  const ud = e.userData, p = e.position;
+  if (ud.wallTo != null) { const x = nav.xs[ud.wallTo] - p.x, z = nav.zs[ud.wallTo] - p.z, d = Math.hypot(x, z), s = Math.min(d, 5 * dt); if (d > 0.02) { p.x += x / d * s; p.z += z / d * s; ud.groundY = nav.ys[ud.wallTo]; return; } ud.wallTo = null; ud.wallT = 0; agentOf(e).path = null; agentOf(e).repathAt = 0; return; }
+  if (elapsed < (ud.wallAt || 0)) return; ud.wallAt = elapsed + 0.2;
+  _ePos.set(p.x, ud.groundY, p.z); const j = navNearest(_ePos, mainNavComp, 8); if (j < 0) return;
+  const off = Math.hypot(nav.xs[j] - p.x, nav.zs[j] - p.z) > 0.3 || Math.abs(nav.ys[j] - ud.groundY) > 0.9; ud.wallT = off ? (ud.wallT || 0) + 0.2 : ud.wallT >= 9 ? ud.wallT : 0;
+  if (ud.wallT > 0.5) ud.wallTo = j;
+}
 function agentOf(enemy) { return enemy.userData.agent || (enemy.userData.agent = makeAgent()); }
 // (Re)plan toward `goal` if it moved or the path is stale.
 let _planAt = -1;   // clones take turns: only one of them plans his way in a frame (six at once made the picture stutter)
@@ -4959,7 +5017,7 @@ function agentSetGoal(enemy, goal, repathEvery) {
   a.repathAt = elapsed + repathEvery;
   a.goal.copy(goal);
   _ePos.set(enemy.position.x, enemy.userData.groundY, enemy.position.z);
-  const start = navNearest(_ePos);
+  let start = navNearest(_ePos); if (start >= 0 && nav.comp[start] !== mainNavComp) { const q = navNearest(_ePos, mainNavComp, 6); if (q >= 0) start = q; }   // (squeezed into a corner with no way out: from the nearest real floor)
   if (start < 0) { a.path = null; a.failed = true; return; }
   let end = navNearest(goal, nav.comp[start]);
   if (end < 0) end = navNearest(goal, nav.comp[start], 40);
@@ -4981,8 +5039,8 @@ function agentWalk(enemy, speed, dt) {
   if (a.lookTarget > a.idx && Math.hypot(nav.xs[P[a.lookTarget]] - p.x, nav.zs[P[a.lookTarget]] - p.z) < 0.45) { a.idx = Math.min(a.lookTarget + 1, P.length - 1); a.lookTarget = -1; }
   // look ahead to the farthest node reachable in a straight line (smooth corners)
   if (a.lookTarget < a.idx) {
-    let j = a.idx;
-    for (let k = Math.min(P.length - 1, a.idx + 10); k > a.idx; k--) { if (navWalkable(P[a.idx], P[k])) { j = k; break; } }
+    let j = a.idx; const here = navNearest(_ePos.set(p.x, enemy.userData.groundY, p.z), -1, 2);   // (straight from where he stands, not only from the last point: that cut corners through walls)
+    for (let k = Math.min(P.length - 1, a.idx + 10); k > a.idx; k--) { if (navWalkable(P[a.idx], P[k]) && (here < 0 || navWalkable(here, P[k]))) { j = k; break; } }
     a.lookTarget = j;
   }
   const t = P[a.lookTarget];
@@ -5006,7 +5064,7 @@ function agentWalk(enemy, speed, dt) {
   if (elapsed > a.stuckCheckAt) {
     const moved = a.stuckPos.distanceTo(p);
     a.stuckPos.copy(p); a.stuckCheckAt = elapsed + 2;
-    if (moved < 0.25 && speed > 0) { a.repathAt = 0; return 'stuck'; }
+    if (moved < 0.25 && speed > 0) { a.repathAt = 0; if (++a.stuckN > 1) { a.stuckN = 0; enemy.userData.wallT = 9; } return 'stuck'; } a.stuckN = 0;
   }
   return 'moving';
 }
@@ -5034,9 +5092,9 @@ function pickPatrolSpot(out) {
 }
 let mainNavComp = 0;
 // How fast he moves (m/s). A little quicker than before, still slower than a good gorilla run.
-const ENEMY_SPEED = { patrol: 1.8, investigate: 3.2, chase: 4.3, pull: 3.5 };
+const ENEMY_SPEED = { patrol: 1.9, investigate: 3.4, chase: 4.5, pull: 3.7 };
 const NEAR_SENSE = 2.4;     // this close, he notices you even behind his back
-const CHASE_MEMORY = 2.2;   // seconds he keeps chasing after losing sight of you
+const CHASE_MEMORY = 2.6;   // seconds he keeps chasing after losing sight of you
 const enemyBrain = { state: 'patrol', patrolSpot: new THREE.Vector3(), waitUntil: 0, lookAroundUntil: 0, hasSpot: false, seenVel: new THREE.Vector3(), predicted: false, searchLeft: 0 };
 function resetEnemyBrain() {
   enemyBrain.vault = null; VAULT.cool = 0; enemyBrain.noticeUntil = 0; enemyBrain.animOverride = null; enemyBrain.wakeAt = 0; enemyBrain.sitLift = 0; enemyBrain.liftFrom = undefined;
@@ -5186,7 +5244,7 @@ function canEnemySee(enemy, eye, target) {
   const flat = _v3.set(toPlayer.x, 0, toPlayer.z);
   if (flat.lengthSq() < 1e-6) return true;
   flat.normalize();
-  if (distance > 14 || facing.dot(flat) < Math.cos(THREE.MathUtils.degToRad(60))) return false;
+  if (distance > 15.5 || facing.dot(flat) < Math.cos(THREE.MathUtils.degToRad(60))) return false;
   raycaster.set(eye, toPlayer.normalize()); raycaster.near = 0; raycaster.far = distance;
   const hits = raycaster.intersectObjects(solidMeshes, false);
   return hits.length === 0 || hits[0].distance > distance - 0.35;
@@ -5196,7 +5254,7 @@ const FRED_SPEED = 2.85;   // he walks, but he never stops
 const FRED_HOME = new THREE.Vector3(-1.5, 0, -2.5);
 function updateEnemy(dt) {
   if (!activeEnemy || !nav.ready) return; if (ROOM.peace) { activeEnemy.visible = false; return; }
-  if (enemyMixer && fredbearMode) enemyMixer.update(dt);
+  if (fredbearMode) mixStep(enemyMixer, activeEnemy, dt);
   const enemy = activeEnemy;
   const feet = playerFeet();
   const all = enemyTargets();
@@ -5244,12 +5302,12 @@ function updateEnemy(dt) {
     if (B.state === 'wake') {
       speed = wakeStep(enemy, dt, targets, eye);
       if (B.state === 'wake' || B.state === 'chase') { const o = B.animOverride; B.animOverride = null; if (o) setNeighborAnim(o[0], o[1] ?? 1, o[2] ?? 0.25); else setNeighborAnim(B.state === 'chase' ? 'spotted' : 'idle');
-        if (neighborMixer) neighborMixer.update(dt); enemy.position.y = enemy.userData.groundY + (enemyBrain.sitLift || 0); enemyEffects(enemy, speed); mpSendEnemy(speed); return; }
+        mixStep(neighborMixer, enemy, dt); enemy.position.y = enemy.userData.groundY + (enemyBrain.sitLift || 0); enemyEffects(enemy, speed); mpSendEnemy(speed); return; }
     }
     if (B.vault) {   // jumping through a window: keeps track of who he sees, but finishes the jump first
       for (const t of targets) if (canEnemySee(enemy, eye, t.head)) { lastSeenAt = elapsed; lastKnownPlayer.copy(t.feet); B.targetId = t.id; }
       speed = vaultStep(enemy, dt);
-      if (speed >= 0) { if (neighborMixer) neighborMixer.update(dt); enemyOpensDoors(enemy); enemy.position.y = enemy.userData.groundY + (enemyBrain.sitLift || 0); enemyEffects(enemy, speed); mpSendEnemy(speed); return; }
+      if (speed >= 0) { mixStep(neighborMixer, enemy, dt); enemyOpensDoors(enemy); enemy.position.y = enemy.userData.groundY + (enemyBrain.sitLift || 0); enemyEffects(enemy, speed); mpSendEnemy(speed); return; }
       speed = 0;
       if (B.state === 'chase' || B.state === 'investigate') agentOf(enemy).repathAt = 0;
     }
@@ -5271,7 +5329,7 @@ function updateEnemy(dt) {
       speed = 0; B.animOverride = ['spotted', 1, 0.15];
       let d = Math.atan2(lastKnownPlayer.x - enemy.position.x, lastKnownPlayer.z - enemy.position.z) - enemy.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); enemy.rotation.y += d * (1 - Math.exp(-10 * dt));
     } else if (B.state === 'chase') {
-      speed = ENEMY_SPEED.chase + 0.35 * MIND.anger;   // angrier = a little faster (4.3 up to 4.65 m/s)
+      speed = ENEMY_SPEED.chase + 0.35 * MIND.anger;   // angrier = a little faster (4.5 up to 4.85 m/s)
       agentSetGoal(enemy, leadTarget(enemy, B, lastKnownPlayer, _leadP), 0.3);
       if (MOD.dis.nbFly) modFlyChase(enemy, speed, dt);
       else if (!vaultConsider(enemy, lastKnownPlayer) && agentFollow(enemy, speed, dt) !== 'moving') speed = 0;   // (nowhere to go: he stands, he doesn't run on the spot)
@@ -5299,8 +5357,10 @@ function updateEnemy(dt) {
     } else if (B.state === 'pull') {
       speed = ENEMY_SPEED.pull;
       agentSetGoal(enemy, lastKnownPlayer, 0.9);
+      const out = pulledFrom(all, lastKnownPlayer, enemy);
       const r = B.pullUntil ? 'arrived' : agentFollow(enemy, speed, dt);
-      if (r !== 'moving') { speed = 0; if (!B.pullUntil) B.pullUntil = elapsed + 2.5; if (elapsed > B.pullUntil) { B.state = 'investigate'; B.lookAroundUntil = 0; } }
+      if (out) { B.state = 'chase'; B.pullUntil = 0; B.targetId = out.id; lastSeenAt = elapsed; lastKnownPlayer.copy(out.feet); agentOf(enemy).repathAt = 0; }   // he pulled them out: after them
+      else if (r !== 'moving') { speed = 0; if (!B.pullUntil) B.pullUntil = elapsed + 2.5; if (elapsed > B.pullUntil) { B.state = 'investigate'; B.lookAroundUntil = 0; } }
     } else if (B.state === 'tv') {
       speed = enemyTvStep(enemy, dt);
     } else if (enemyTrapStep(enemy, dt)) {   // stops to set a bear trap
@@ -5342,9 +5402,10 @@ function updateEnemy(dt) {
     else if (speed > 0) setNeighborAnim('walk', speed / 1.6);
     else if (B.state === 'investigate' || B.waitUntil || TRAPS.placing > 0) setNeighborAnim('look');
     else setNeighborAnim('idle');
-    if (neighborMixer) neighborMixer.update(dt);
+    mixStep(neighborMixer, enemy, dt);
   }
   if (!fredbearMode && speed > 0 && enemyBrain.state !== 'tv' && !MOD.dis.nbFly) keepApart(enemy, dt);
+  if (fredbearMode || enemyBrain.state !== 'tv' && enemyBrain.state !== 'wake' && !enemyBrain.vault && !MOD.dis.nbFly) wallRescue(enemy, dt);
   enemyOpensDoors(enemy); enemyClosesDoors(enemy);
   enemy.position.y = enemy.userData.groundY + (enemyBrain.sitLift || 0) + (enemy.userData.flyLift || 0);
   enemyEffects(enemy, speed);
@@ -5375,9 +5436,10 @@ function localCatchCheck(enemy, state = enemyBrain.state, fred = fredbearMode) {
   if (!gameStarted || jumpscare.active || undetected() || ROOM.peace && enemy === activeEnemy) return;
   // seen hiding: he opens the closet and pulls you out
   if (cupboardHidden) {
-    if (!fred && state === 'pull' && hideState && Math.hypot(enemy.position.x - hideState.inside.x, enemy.position.z - hideState.inside.z) < 1.9) { exitHide(); triggerCaught(enemy); }
+    if (!fred && state === 'pull' && hideState && Math.hypot(enemy.position.x - hideState.inside.x, enemy.position.z - hideState.inside.z) < 1.9) pulledOut();
     return;
   }
+  if (elapsed < pulledUntil) return;
   const feet = playerFeet(), head = playerHead();
   const eye = new THREE.Vector3(enemy.position.x, enemy.userData.groundY + 1.55, enemy.position.z);
   const chasing = (fred || state === 'chase') && feet.z <= SAFE_Z;
@@ -6305,7 +6367,7 @@ function animate(now, frame) {
     const k = THREE.MathUtils.clamp(1 - (dEn - 1.5) / 7, 0, 1);
     Sfx.setLoop('dream', k * k * (Sfx.chaseOn ? 0.35 : 0.95));
   } else Sfx.setLoop('dream', 0);
-  handsBusyUpdate(); rushUpdate(); updateTv(dt); updateThrowables(dt); updatePuzzle(dt); updateTraps(dt);
+  handsBusyUpdate(); rushUpdate(); updateTv(dt); updateThrowables(dt); updatePuzzle(dt); keepRules(dt); updateTraps(dt);
   if(nickModel) {
     // Third-person body for the desktop preview, standing on the player's floor.
     nickModel.visible=!cupboardHidden && !inXR;
@@ -6422,12 +6484,14 @@ const ROLES = {   // player ID -> role (owner / mod): a badge on their name tag,
   'HN-ASTZ-6R6N': 'owner',   // M9TE
   'HN-XJQZ-XUQV': 'owner',   // M9TE in the app
   'HN-DRC9-U9ZX': 'mod',     // nate
+  'HN-VFX3-CBFG': 'mod',
 };
 // Staff keys: each staff member has a secret key (typed in once on the game page). The game checks it with these public
 // halves, so copying someone's player ID isn't enough to get their badge, ban people or read reports.
 const STAFF_PUB = {
   'HN-ASTZ-6R6N': { x: 'lSssTtVNfMcxcy0xQdJ139Az8iTycV4tAItSvkHCJHA', y: 'V15oiCOPjwCxzyCCyqHTfqYnTGY2bK2Rl8RdRB9DiSg' },   // M9TE
   'HN-DRC9-U9ZX': { x: 'kkoI-8GYbOMCSk7mYWmEC005ZCv5aOpS4G9rwBXntPY', y: 'BixZWUj-mSiHSzvMoTCQAYb8TB04HE_iSliRa1B5JDU' },   // nate
+  'HN-VFX3-CBFG': { x: 'oFZBr9xjwbt3N1o-J2XVJOA7fdSLCzpG_463szcyfwU', y: 'ceNCKRBVpIHQErZrR77tDu2rFUk6s59qPVsh40M9RoY', code: true },   // moderator (a 20-digit code)
   'HN-XJQZ-XUQV': { x: '5V36FG__idXt2MgRPD2GfjS0hBiVeHs-F-hFIBO0Kds', y: 'FIbof_Yi6Ss5v9F2YJX1b0arj5a8rNpVbzEhpahYtHA', code: true }   // M9TE in the app (its key is a 20-digit code)
 };
 const REPORT_BAN_AT = 10;   // this many DIFFERENT players report someone -> they're banned from multiplayer (change it here)
@@ -6593,7 +6657,7 @@ const NET = {
   APP_ID: 'hello-neighbor-gorilla-tag-vr/v1',
   LOBBY: 'public-lobby',
   MAX_PLAYERS: 8, MAX_PRIVATE: 12,   // public, private
-  TRYSTERO_URL: 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm',
+  TRYSTERO_URL: 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm', TRYSTERO_URL2: 'https://esm.sh/trystero@0.27.0',
   POSE_HZ: 15, ENEMY_HZ: 12,
 };
 const MP = {
@@ -6616,13 +6680,22 @@ const MP = {
   })(),
   hasPeers() { return this.peers.size > 0; },
   // Host = lowest id among everyone in the lobby (all players agree without talking about it).
-  isHost() { if (!this.joined || !this.peers.size) return true; for (const id of this.peers.keys()) if (id < this.selfId) return false; return true; },
+  // Someone whose headset is off sends nothing: they're skipped, or the Neighbor would stand still for everybody.
+  awake(p) { return performance.now() - p.lastAt < 5000; },
+  isHost() { if (!this.joined || !this.peers.size) return true; for (const [id, p] of this.peers) if (id < this.selfId && this.awake(p)) return false; return true; },
   count() { return this.peers.size + 1; },
 };
 
 // ---------- transports: the same small interface for the real network and the local test link ----------
+let _netLib = null;
+async function netLib() {   // the library, from a second address if the first one doesn't answer
+  if (_netLib) return _netLib; let err = null;
+  for (const u of [NET.TRYSTERO_URL, NET.TRYSTERO_URL + '?again=' + Date.now(), NET.TRYSTERO_URL2]) try { return _netLib = await import(u); } catch (e) { err = e; }
+  throw err;
+}
+const inTime = (work, ms, late) => new Promise((ok, no) => { let over = false; const h = setTimeout(() => { over = true; no(new Error('no answer')); }, ms); work.then(v => { if (over) late?.(v); else { clearTimeout(h); ok(v); } }, e => { clearTimeout(h); no(e); }); });
 async function makeTrysteroTransport(roomName, maxUsers = NET.MAX_PLAYERS) {
-  const lib = await import(NET.TRYSTERO_URL);
+  const lib = await netLib();
   const room = lib.joinRoom({ appId: NET.APP_ID, maxUsers }, roomName);
   const action = room.makeAction('g');
   const self = await room.getSelf();
@@ -6669,11 +6742,11 @@ async function mpJoin() {
   const roomName = mpRoomName();
   mpNotice(MP.code ? `Joining lobby ${MP.code}…` : 'Joining multiplayer lobby…');
   try {
-    const t = MP.mode === 'local' ? makeLocalTransport(roomName) : await makeTrysteroTransport(roomName, MP.isPublic === true ? NET.MAX_PLAYERS : NET.MAX_PRIVATE);   // (joined by code: not known yet, see lobbyFull)
+    const t = MP.mode === 'local' ? makeLocalTransport(roomName) : await inTime(makeTrysteroTransport(roomName, MP.isPublic === true ? NET.MAX_PLAYERS : NET.MAX_PRIVATE), 20000, t => t.leave());   // (joined by code: not known yet, see lobbyFull)
     if (my !== MP.joinNo) { try { await t.leave(); } catch (_) {} return; }
     if (fredbearMode) setFredbearMode(false, true); MP.fredWant = 0; MP.warned = false;
     if (worldReady && !MP.creating) resetWorld();   // your own game's broken windows, open doors and moved things don't come along: the lobby's state is sent to you
-    MP.transport = t; MP.selfId = t.selfId; MP.joined = true; ROOM.joinAt = performance.now(); ROOM.heardAt = 0;
+    MP.transport = t; MP.selfId = t.selfId; MP.joined = true; MP.tries = 0; ROOM.joinAt = performance.now(); ROOM.heardAt = 0;
     t.handlers.message = mpOnMessage;
     t.handlers.stream = (stream, id) => { if (id) voiceAttach(id, stream); };
     if (VOICE.stream) t.addStream?.(VOICE.stream);
@@ -6689,7 +6762,9 @@ async function mpJoin() {
   } catch (e) {
     if (my !== MP.joinNo) return;
     console.warn('[multiplayer] could not connect', e);
-    mpNotice('Multiplayer is offline right now — playing alone.');
+    const n = MP.tries = (MP.tries || 0) + 1, pick = MP.pick;
+    if (n <= 5) { mpNotice(`Can't reach the lobby. Trying again (${n} of 5)…`); setTimeout(() => { if (!MP.joined && !MP.joining && MP.pick === pick && my === MP.joinNo && playMode === 'multi') mpJoin(); }, 3000 * n); }
+    else { MP.tries = 0; mpNotice('Multiplayer is offline right now — playing alone.'); }
   }
   MP.joining = false;
 }
@@ -7097,7 +7172,7 @@ function modSpawnsStep(dt) {
     }
     s.root.visible = !(jumpscare.active && jumpscare.by === s.root);   // the one who got you is the one in your face
     s.root.scale.setScalar(MOD.dis.nbBig ? 2.2 : MOD.dis.nbTiny ? 0.45 : 1);
-    s.mixer?.update(s.kind === 'nb' ? dt : dt * (s.moving ? fast : 0.15));
+    mixStep(s.mixer, s.root, s.kind === 'nb' ? dt : dt * (s.moving ? fast : 0.15));
   }
   const now = performance.now(), mine = [...MOD.spawns.values()].filter(x => x.owner === 'me');
   if (MP.joined && MP.hasPeers() && (mine.length || MOD.spWas) && now - MOD.spSent > 100) {
@@ -7257,8 +7332,9 @@ function cloneStep(s, dt, all) {
     }
   } else if (B.state === 'pull') {
     speed = ENEMY_SPEED.pull; agentSetGoal(e, B.last, 0.9);
-    const r = B.pullUntil ? 'arrived' : agentFollow(e, speed, dt);
-    if (r !== 'moving') { speed = 0; if (!B.pullUntil) B.pullUntil = elapsed + 2.5; if (elapsed > B.pullUntil) { B.state = 'investigate'; B.lookUntil = 0; B.pullUntil = 0; } }
+    const r = B.pullUntil ? 'arrived' : agentFollow(e, speed, dt), out = pulledFrom(all, B.last, e);
+    if (out) { B.state = 'chase'; B.pullUntil = 0; B.targetId = out.id; B.lastAt = elapsed; B.last.copy(out.feet); agentOf(e).repathAt = 0; }
+    else if (r !== 'moving') { speed = 0; if (!B.pullUntil) B.pullUntil = elapsed + 2.5; if (elapsed > B.pullUntil) { B.state = 'investigate'; B.lookUntil = 0; B.pullUntil = 0; } }
   } else {
     if (!B.hasSpot) { pickSpreadSpot(B.patrolSpot, e); B.hasSpot = true; B.waitUntil = 0; agentOf(e).repathAt = 0; }
     if (B.waitUntil) { e.rotation.y += dt * 0.8 * Math.sin(elapsed * 0.9 + s.id); if (elapsed > B.waitUntil) B.hasSpot = false; }
@@ -7272,7 +7348,7 @@ function cloneStep(s, dt, all) {
   if (!own) {
     if (speed > 3.2) anim('run', speed / 3.35); else if (speed > 0) anim('walk', speed / 1.6); else anim(B.state === 'investigate' || B.waitUntil ? 'look' : 'idle');
   }
-  if (!B.vault) keepApart(e, dt);
+  if (!B.vault) { keepApart(e, dt); wallRescue(e, dt); }
   enemyOpensDoors(e); enemyClosesDoors(e, B.state); e.position.y = ud.groundY; cloneSteps(s, speed);
 }
 // ---- confetti ----
@@ -7954,8 +8030,9 @@ function vmDraw() {
     } else {
       // Safety: reports, banned list, and everyone in the room with a Ban button
       const n = repUnseen();
-      vmButton(60, 236, 440, 88, n ? `Reports (${n} new)` : 'Reports', () => { SOCIAL.seen = Date.now(); socStore(); VMENU.page = 'reports'; VMENU.rPage = 0; VMENU.repBack = 'modsafe'; vmDraw(); }, { col: n ? '#c0612b' : UI_INK });
-      vmButton(W - 500, 236, 440, 88, 'Banned players', () => { VMENU.page = 'banned'; vmDraw(); }, { col: UI_RED });
+      vmButton(367, 236, 290, 88, 'Announcement', () => { VMENU.page = 'ann'; VMENU.ann = ''; VMENU.note = ''; vmDraw(); }, { col: '#c0612b' });
+      vmButton(60, 236, 290, 88, n ? `Reports (${n} new)` : 'Reports', () => { SOCIAL.seen = Date.now(); socStore(); VMENU.page = 'reports'; VMENU.rPage = 0; VMENU.repBack = 'modsafe'; vmDraw(); }, { col: n ? '#c0612b' : UI_INK });
+      vmButton(674, 236, 290, 88, 'Banned players', () => { VMENU.page = 'banned'; vmDraw(); }, { col: UI_RED });
       const list = [...MP.peers].filter(([, q]) => q.pid && q.pid !== PROFILE.pid).slice(0, 5);
       if (!list.length) sub(MP.joined ? 'Nobody else is in the room.' : 'You are not in a lobby.', 500, UI_PENCIL);
       list.forEach(([id, q], i) => {
@@ -8123,6 +8200,19 @@ function vmDraw() {
       const [n, err] = checkName(N.text); if (!n) { VMENU.note = err; N.sure = false; return vmDraw(); }
       if (!N.sure) { N.sure = true; VMENU.note = `"${n}": is that right?`; return vmDraw(); }
       nameMake(n); VMENU.note = ''; vmToggle(false); const go = N.then; N.then = null; if (go) go(); else menuHint(); }, { col: '#2e6b3c' });
+  } else if (VMENU.page === 'ann') {
+    // staff: a message for everybody who is playing
+    if (!STAFF.ok) { VMENU.page = 'main'; return vmDraw(); }
+    title('Announcement'); sub('Everybody who is playing right now sees this, in every lobby.');
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(62, 200, 900, 110); inkBox(g, 62, 200, 900, 110, UI_INK, 4);
+    g.fillStyle = UI_INK; fitText(g, VMENU.ann + (VMENU.ann.length < ANN.max ? '_' : ''), W / 2, 256, 860, 52, UI_FONT.type, 'bold');
+    const add = k => { if (VMENU.ann.length < ANN.max) VMENU.ann += k; }, key = (k, x, y, w, act, o) => vmButton(x, y, w, 80, k, () => { act ? act() : add(VMENU.ann && !/[.!?] $/.test(VMENU.ann) ? k.toLowerCase() : k); VMENU.note = ''; vmDraw(); }, o || { small: true });
+    ['1234567890', 'QWERTYUIOP', "ASDFGHJKL'", 'ZXCVBNM'].forEach((r, j) => [...r].forEach((k, i) => key(k, 62 + i * 90, 326 + j * 90, 82)));
+    ['!', '?', '.'].forEach((k, i) => key(k, 62 + (7 + i) * 90, 596, 82));
+    key('Space', 62, 686, 442, () => { if (VMENU.ann && !/ $/.test(VMENU.ann)) add(' '); }); key('DEL', 512, 686, 442, () => { VMENU.ann = VMENU.ann.slice(0, -1); }, { col: UI_RED, small: true });
+    if (VMENU.note) sub(VMENU.note, 800, UI_RED);
+    vmButton(62, 846, 442, 100, 'Back', () => { VMENU.page = 'modsafe'; VMENU.note = ''; vmDraw(); });
+    vmButton(512, 846, 442, 100, 'Send to everybody', async () => { if (!annClean(VMENU.ann)) { VMENU.note = 'Type something first.'; vmDraw(); return; } const t = VMENU.ann; VMENU.ann = ''; vmToggle(false); await annSend(t); }, { col: '#2e6b3c' });
   } else if (VMENU.page === 'nick') {
     // staff: type a name to use for now
     if (!STAFF.ok) { VMENU.page = 'main'; return vmDraw(); }
@@ -8842,7 +8932,7 @@ async function dirOpen() {
         else if (m.t === 'lask') srvAnswer(m, from, t); else if (m.t === 'lsv') srvGot(m, from);
         else if (m.t === 'solo') { if (STAFF.ok && !m.off) SRV.solo.set(from, { n: cleanName(repStr(m.n, 16), repStr(m.id, 12)), pid: repStr(m.id, 12), r: Math.max(0, m.r | 0), at: performance.now() }); else SRV.solo.delete(from); }
         else if (m.t === 'gone') { for (const S of [DIR.seen, SRV.seen]) if (S.get(m.room)?.from === from) S.delete(m.room); }
-        else if (m.t === 'cls') serverClosing(m);
+        else if (m.t === 'cls') serverClosing(m); else if (m.t === 'ann') annGot(m, true);
       };
       t.handlers.join = id => { dirAnnounce(id); if (srvOpen()) srvAsk(id); };
       t.handlers.leave = id => { SRV.asked.delete(id); SRV.solo.delete(id); for (const S of [DIR.seen, SRV.seen]) for (const [k, l] of S) if (l.from === id) S.delete(k); };   // that host is gone: so is their lobby (its next host says so if not)
@@ -8906,6 +8996,31 @@ async function serverClosing(m) {
   if (!await staffVerify(m.pid, `close|${m.pid}|${m.room}|${m.ts}`, m.sig) || !MP.joined || m.room !== mpRoomName() || SRV.closed === m.sig) return;
   SRV.closed = m.sig; SRV.closedTs = m.ts; mpSend(m); setTimeout(() => serverClosed(`${STAFF_NAMES[m.pid] || 'A moderator'} closed this server.`), 250);
 }
+/* A message for everybody who is playing right now, in every lobby (owner and moderators). Signed with the staff key, so
+   nobody else can make one. The hosts in the directory pass it on to their lobby. */
+const ANN = { seen: new Set(), sprite: null, until: 0, max: 70 };
+const annClean = x => String(x || '').replace(/[^A-Za-z0-9 !?.,:'&+-]/g, '').replace(/\s+/g, ' ').trim().slice(0, ANN.max);
+async function annSend(text) {
+  const x = annClean(text); if (!STAFF.ok || !x) return false; const ts = Date.now(), m = { t: 'ann', pid: PROFILE.pid, x, ts, sig: await staffSign(`ann|${PROFILE.pid}|${ts}|${x}`) };
+  ANN.seen.add(m.sig); annShow(m); mpSend(m); (await dirOpen())?.send(m); return true;
+}
+async function annGot(m, dir) {
+  if (typeof m?.pid !== 'string' || !STAFF_PUB[m.pid] || typeof m.x !== 'string' || typeof m.sig !== 'string' || m.x !== annClean(m.x) || !m.x || typeof m.ts !== 'number' || Math.abs(Date.now() - m.ts) > 600e3 || ANN.seen.has(m.sig)) return;
+  if (!await staffVerify(m.pid, `ann|${m.pid}|${m.ts}|${m.x}`, m.sig) || ANN.seen.has(m.sig)) return;
+  ANN.seen.add(m.sig); annShow(m); if (dir) mpSend(m); else if (MP.isHost()) DIR.t?.send(m);
+}
+function annShow(m) {
+  mpNotice('Announcement: ' + m.x); mpNoticeUntil = 0; Sfx.play('unlock');
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 288; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(14, 16, 1006, 268); g.fillStyle = '#f8f3e2'; g.fillRect(4, 4, 1006, 268); g.fillStyle = '#a8433a'; g.fillRect(4, 4, 1006, 66);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; fitText(g, `ANNOUNCEMENT from ${STAFF_NAMES[m.pid] || 'a moderator'}`, 507, 39, 960, 40, UI_FONT.type, 'bold');
+  const w = m.x.split(' '), l = ['']; for (const q of w) { if (l.length < 2 && (l[0] + ' ' + q).length > Math.max(28, m.x.length / 2 + 4)) l.push(q); else l[l.length - 1] = (l[l.length - 1] + ' ' + q).trim(); }
+  g.fillStyle = UI_INK; l.forEach((q, i) => fitText(g, q, 507, l.length > 1 ? 130 + i * 78 : 170, 950, 60, UI_FONT.type, 'bold'));
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  if (!ANN.sprite) { ANN.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true })); ANN.sprite.renderOrder = 21; ANN.sprite.scale.set(1.0, 0.281, 1); ANN.sprite.position.set(0, 0.16, -1.15); camera.add(ANN.sprite); }
+  else { ANN.sprite.material.map.dispose(); ANN.sprite.material.map = tex; }
+  ANN.sprite.visible = true; ANN.until = performance.now() + 11000;
+}
 function serverClosed(why) { if (!MP.joined) return; if (VMENU.open) vmToggle(false); mpLeaveToSolo(); mpNotice(why + ' Playing alone now.'); }
 function srvGot(m, from) {
   if (!STAFF.ok || typeof m.room !== 'string') return;
@@ -8940,7 +9055,7 @@ async function mpJoinRandom() {
   if (MP.joined) mindReset();   // left one lobby for another: a Neighbor who doesn't know you yet
   mpLeave(); playMode = 'multi';
   if (list.length) {
-    const l = list[Math.floor(Math.random() * list.length)];
+    const l = list.sort((a, b) => b.n - a.n)[0];   // where most people are
     MP.code = l.code || null; MP.isPublic = true; MP.lobbyIndex = l.idx || 1;
   } else { MP.code = null; MP.isPublic = true; MP.lobbyIndex = 1; }
   await mpJoin();
@@ -9023,14 +9138,14 @@ function mpSendPose(force = false, to = null) {
 function mpDoorGroups() { if (!MP.doorGroups.length) MP.doorGroups = [...new Set(doors.map(d => d.group))]; return MP.doorGroups; }
 // Who tells a newcomer how the game stands: the host of everyone who was here before them. (The newcomer can be the
 // new host, the lowest id; then nobody used to tell them, and they started from an untouched house.)
-function mpSpeaksFor(newId) { for (const id of MP.peers.keys()) if (id !== newId && id < MP.selfId) return false; return true; }
+function mpSpeaksFor(newId) { for (const [id, p] of MP.peers) if (id !== newId && id < MP.selfId && MP.awake(p)) return false; return true; }
 function mpSendSnapshot(to) {
   const en = activeEnemy;
   const g = mpDoorGroups();
   const ks = KEY.state === 'used' ? 2 : KEY.state === 'held' ? 1 : KEY.state === 'peer' ? 3 : 0;
   mpSend({ t: 'ds', age: Math.round(performance.now() - (MP.worldAt || 0)), en: en ? { p: en.position.toArray().map(r2), gy: r2(en.userData.groundY || 0), ry: r2(en.rotation.y), st: enemyBrain.state } : null, o: g.map(gr => doors.some(d => d.group === gr && d.target > 0.5) ? 1 : 0), fm: fredbearMode ? 1 : 0,
            mv: throwables.map((t, i) => t.held < 0 && !t.peer && !t.used && !t.hidden && !(t.stuck >= 0) && t.obj.position.distanceTo(t.home) > 0.3 && !(t.drawer >= 0) ? [i, ...t.obj.position.toArray(), ...t.obj.quaternion.toArray()].map(v => +v.toFixed(3)) : null).filter(Boolean).slice(0, 80),
-           dr: drawers.map(d => d.target), gl: glassPanes.map((g, i) => g.broken ? i : -1).filter(i => i >= 0), tv: TV.on ? 1 : 0, pz: [PZ.trunkOpen ? 1 : 0, PZ.pickOpen ? 1 : 0, PZ.kidOpen ? 1 : 0], tr: TRAPS.list.filter(t => !t.sprung).map(t => [t.id, ...t.pos.toArray().map(v => +v.toFixed(3))]), ks, kh: KEY.state === 'held' ? handSide(KEY.hand) : KEY.peerHand, kp: KEY.state === 'peer' ? KEY.peer : null }, to);
+           dr: drawers.map(d => d.target), gl: glassPanes.map((g, i) => g.broken ? i : -1).filter(i => i >= 0), tv: TV.on ? 1 : 0, pz: [PZ.trunkOpen ? 1 : 0, PZ.pickOpen ? 1 : 0, PZ.kidOpen ? 1 : 0], tr: TRAPS.list.filter(t => !t.sprung).map(t => [t.id, ...t.pos.toArray().map(v => +v.toFixed(3))]), ks, kh: KEY.state === 'held' ? handSide(KEY.hand) : KEY.peerHand, kp: KEY.state === 'peer' ? KEY.peer : null, kd: KEY.state === 'home' && KEY.obj.position.distanceTo(KEY.home) > 0.2 ? KEY.obj.position.toArray().map(r2) : undefined }, to);
 }
 function mpOnMessage(m, from) {
   if (!m || typeof m !== 'object') return;
@@ -9056,6 +9171,7 @@ function mpOnMessage(m, from) {
       if (m.tr) for (const [id, x, y, z] of m.tr) if (!TRAPS.list.some(t => t.id === id)) placeTrap(new THREE.Vector3(x, y, z), true, id);
       if (m.pz) { if (m.pz[0]) openTrunk(true); if (m.pz[1]) unlockPickDoor(true); if (m.pz[2]) unlockKidDoor(true); }
       if (m.ks === 2) { unlockBasement(true); KEY.unlockAt = performance.now() - 9000; if (KEY.lock) KEY.lock.visible = false; KEY.obj.visible = false; }
+      else if (m.ks === 0 && KEY.state === 'home' && Array.isArray(m.kd) && m.kd.length === 3 && m.kd.every(Number.isFinite)) keyDropAt(_kpF.fromArray(m.kd), true);
       else if (m.ks === 1 || (m.ks === 3 && m.kp && m.kp !== MP.selfId)) { if (KEY.state !== 'held') { KEY.state = 'peer'; KEY.peer = m.ks === 1 ? from : m.kp; KEY.peerHand = m.kh ?? 1; } }
       const g = mpDoorGroups(); m.o?.forEach((o, i) => { if (g[i] !== undefined) setDoorGroup(g[i], !!o, true); }); if (m.fm && !fredAllowed()) MP.fredWant = performance.now() + 8000; else if (!!m.fm !== fredbearMode) setFredbearMode(!!m.fm, true);
       m.dr?.forEach((o, i) => { if (drawers[i]) drawers[i].target = o ? 1 : 0; });
@@ -9069,6 +9185,7 @@ function mpOnMessage(m, from) {
     case 'k':
       if (m.s === 'h') { if (KEY.state === 'held' && MP.selfId < from) { mpSend({ t: 'k', s: 'h', h: handSide(KEY.hand) }); break; } KEY.state = 'peer'; KEY.peer = from; KEY.peerHand = m.h ?? 1; Sfx.play('pickup', KEY.obj.position, 4); }
       else if (m.s === 'r' && KEY.state === 'peer' && KEY.peer === from) keyHome(false);
+      else if (m.s === 'd' && KEY.state !== 'held' && KEY.state !== 'used' && Array.isArray(m.p) && m.p.length === 3 && m.p.every(Number.isFinite)) keyDropAt(_kpF.fromArray(m.p), true);
       break;
     case 'u': unlockBasement(true); break;
     case 'gb': { const gp = glassPanes[m.i]; if (!gp) break; breakGlass(m.i, true); if (m.n) break; if (MP.isHost()) enemyHear(gp.center, 30, true); else cloneHear(gp.center, 30); break; }
@@ -9082,11 +9199,12 @@ function mpOnMessage(m, from) {
     case 'car': rushStart(+m.d || 1, +m.k || 0, true, +m.s || 1); RUSH.nextAt = elapsed + 60; break;
     case 'chit': if (Array.isArray(m.p) && m.p.every(Number.isFinite)) { const at = new THREE.Vector3().fromArray(m.p); Sfx.play('carhit', at, 40, 1); if (SET.blood) bloodBurst(at.setY(at.y + 0.5), null, 14); } break;
     case 'mr': {   // the host says the 20 minutes are over
-      if (from > MP.selfId || [...MP.peers.keys()].some(id => id < from) || performance.now() - (MP.resetAt || -1e9) < Math.min(60000, MAP_RESET_MS / 2)) break;
+      if (from > MP.selfId || [...MP.peers].some(([id, p]) => id < from && MP.awake(p)) || performance.now() - (MP.resetAt || -1e9) < Math.min(60000, MAP_RESET_MS / 2)) break;
       mapReset(); break;
     }
     case 'rs': if (!MP.peers.get(from)) break; roomSet(m); break;
     case 'cls': serverClosing(m); break;
+    case 'ann': annGot(m, false); break;
     case 'tv': tvSetOn(!!m.on, true); break;
     case 'f': if (ROOM.peace) break; if (MP.isPublic === true && !MP.peers.get(from)?.staff) break; if (!!m.on !== fredbearMode) setFredbearMode(!!m.on, true); break;
     case 'c': {   // someone was caught: the Neighbor goes back to patrolling
@@ -9251,8 +9369,9 @@ function mpUpdateAvatars(dt) {
         if (src) { if (!A.hands[i].userData.qInit) { hq.fromArray(src); A.hands[i].userData.qInit = true; } else hq.slerp(_avQ2.fromArray(src), k); } else A.hands[i].userData.qInit = false; }
       const pose = [p.head, A.head.quaternion, p.yaw, [A.hands[0].position, A.hands[1].position], [m.lq ? A.hands[0].userData.q : null, m.rq ? A.hands[1].userData.q : null],
         [m.lc, m.rc].map(c => Array.isArray(c) ? { i: +c[0] || 0, m: +c[1] || 0, t: +c[2] || 0 } : null)];
+      const sees = inView(p.head.x, p.head.y - 0.4, p.head.z, 1.6); if (!sees && elapsed < (p.poseAt || 0)) { A.rig.root.visible = false; if (p.nbRig) p.nbRig.root.visible = false; continue; } p.poseAt = elapsed + 0.2;   // (behind you: only now and then)
       poseRig(A.rig, ...pose); if (nb && p.nbRig) { p.nbRig.floorY = p.feet.y; poseRig(p.nbRig, ...pose); }
-      if (!inView(p.head.x, p.head.y - 0.4, p.head.z, 1.6)) { A.rig.root.visible = false; if (p.nbRig) p.nbRig.root.visible = false; }   // (behind you: not drawn)
+      if (!sees) { A.rig.root.visible = false; if (p.nbRig) p.nbRig.root.visible = false; }   // (behind you: not drawn)
     }
   }
 }
@@ -9268,10 +9387,10 @@ function mpApplyEnemy(dt) {
   e.userData.groundY = m.gy;
   let d = m.ry - e.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); e.rotation.y += d * k;
   enemyBrain.state = m.st; enemyBrain.waitUntil = m.w ? 1 : 0;
-  if (fredbearMode) { enemyAction && (enemyAction.timeScale = m.sp > 0 ? 1 : 0.25); enemyMixer?.update(dt); }
+  if (fredbearMode) { enemyAction && (enemyAction.timeScale = m.sp > 0 ? 1 : 0.25); mixStep(enemyMixer, e, dt); }
   else {
     if (m.a === 'run') setNeighborAnim('run', Math.max(m.sp, 3.3) / 3.35); else if (m.a === 'walk') setNeighborAnim('walk', Math.max(m.sp, 1) / 1.6); else setNeighborAnim(m.a);
-    neighborMixer?.update(dt);
+    mixStep(neighborMixer, e, dt);
   }
   enemyEffects(e, m.sp);
   const feet = playerFeet(), safe = feet.z > SAFE_Z;
@@ -9281,23 +9400,23 @@ function mpApplyEnemy(dt) {
 
 // ---------- in-headset notices (lobby status) ----------
 let mpNoticeSprite = null, mpNoticeUntil = 0;
+let _ntC = null;
 function mpNotice(text) {
   console.log('[multiplayer]', text);
   if ($('mpStatus')) $('mpStatus').textContent = text;
   if (!camera) return;
-  const c = document.createElement('canvas'); c.width = 768; c.height = 96; const g = c.getContext('2d');
+  const c = _ntC || (_ntC = document.createElement('canvas')), g = c.getContext('2d'); c.width = 768; c.height = 96;   // (one picture, used again every time)
   g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(10, 12, 754, 80);
   g.fillStyle = '#f3e27a'; g.fillRect(4, 4, 754, 80);
   g.fillStyle = UI_INK; g.textAlign = 'center'; g.textBaseline = 'middle'; fitText(g, text, 381, 46, 720, 34, UI_FONT.type, 'bold');
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  if (!mpNoticeSprite) { mpNoticeSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true })); mpNoticeSprite.renderOrder = 20; mpNoticeSprite.scale.set(0.8, 0.1, 1); mpNoticeSprite.position.set(0, -0.22, -1.0); camera.add(mpNoticeSprite); }
-  else { mpNoticeSprite.material.map.dispose(); mpNoticeSprite.material.map = tex; }
+  if (mpNoticeSprite) mpNoticeSprite.material.map.needsUpdate = true; else { const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; mpNoticeSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, depthWrite: false, transparent: true })); mpNoticeSprite.renderOrder = 20; mpNoticeSprite.scale.set(0.8, 0.1, 1); mpNoticeSprite.position.set(0, -0.22, -1.0); camera.add(mpNoticeSprite); }
   mpNoticeSprite.visible = true; mpNoticeUntil = performance.now() + 4500;
 }
 
 // Every frame.
 function mpUpdate(dt) {
   if (mpNoticeSprite && performance.now() > mpNoticeUntil) mpNoticeSprite.visible = false;
+  if (ANN.sprite?.visible && performance.now() > ANN.until) ANN.sprite.visible = false;
   if (!MP.joined) return;
   mpSendPose();
   mpUpdateAvatars(dt);
@@ -9322,7 +9441,7 @@ function enemyTargets() {
 
 // Test hook: drive the locomotion with scripted poses (only with ?gtdebug in the URL).
 if(new URLSearchParams(location.search).has('gtdebug')) {
-  window.__gt = { get frameNow(){ return frameNow; }, NAMING, HINT, naming, nameNeeded, checkName, PROFILE, keyHandPos, CAM, camOn, camDrawInto, camPhotoPress, camRecPress, camDrop, camGrab, camLetGo, camRefresh, camSize, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
+  window.__gt = { get neighborMixer(){ return neighborMixer; }, KEEP, keepRules, keyDropAt, keyCool, pulledOut, get pulledUntil(){ return pulledUntil; }, ANN, annSend, annGot, annClean, wallRescue, onProperty, updateMagnet, get pr(){ return playerRig; }, agentSetGoal, agentFollow, enemyOpensDoors, enemyBrain, navNearest, get started(){ return gameStarted; }, get mainNavComp(){ return mainNavComp; }, throwables, DIR, RUSH, get frameNow(){ return frameNow; }, NAMING, HINT, naming, nameNeeded, checkName, PROFILE, keyHandPos, CAM, camOn, camDrawInto, camPhotoPress, camRecPress, camDrop, camGrab, camLetGo, camRefresh, camSize, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
     setStarted(v){ gameStarted=v; }, MP, mpJoin, enemyTargets, startGame, setDoorGroup, KEY, drawers, interact, setDrawer, keyTryPickup, unlockBasement, get hideState(){ return hideState; }, get hidden(){ return cupboardHidden; }, playerFeet, playerHead, get hideSpots(){ return hideSpots; } };
 }
 
