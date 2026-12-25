@@ -5595,7 +5595,7 @@ function cosBuild(models) {
     }
     COS.items.set(node, item);
   }
-  COS.ready = COS.items.size > 0; cosEarlyGift(); cosTesterGift();
+  COS.ready = COS.items.size > 0; cosEarlyGift(); cosTesterGift(); giftGive();
   console.log('Cosmetics:', COS.items.size);
 }
 // Points all over the gorilla's skin in its rest pose (standing at the origin facing +z): every triangle is
@@ -5770,6 +5770,14 @@ const cosOwned = (id, pid = PROFILE.pid) => { const it = COS.items.get(id); if (
   return walletRich() || WALLET.own.has(id); };
 function cosEarlyGift() {   // players from early access get the badge by themselves, no claiming
   if (!cosEarly() || !COS.items.has('earlyaccessbadge') || WALLET.own.has('earlyaccessbadge')) return; WALLET.own.add('earlyaccessbadge'); walletSave();
+}
+/* A present for one player ID, once ever: Keys and items. The mark that they got it is kept with the wallet, so it
+   moves along to a new headset and nobody gets it twice. */
+const GIFTS = { 'HN-NBKW-4XAU': { id: 'gift-thanks-1', keys: 3000, own: ['earlyaccessbadge'] } };
+function giftGive() {
+  const G = GIFTS[PROFILE.pid]; if (!G || WALLET.own.has(G.id)) return; const it = G.own.map(n => COS.items.get(n)); if (it.some(i => !i)) return;
+  WALLET.own.add(G.id); for (const n of G.own) WALLET.own.add(n); walletAdd(G.keys);
+  const w = cosMine(); for (const i of it) if (!cosList(w[i.slot]).length) cosPut(w, i); cosSave(w);   // worn right away, unless something else is there
 }
 function cosTesterGift() {   // a tester wears the badge the first time (taking it off later is up to them)
   try { if (!isTester(PROFILE.pid) || localStorage.getItem('hngt_testgift')) return; const it = COS.items.get('earlyaccessbadge'); if (!it) return; localStorage.setItem('hngt_testgift', '1'); const w = cosMine(); if (!cosList(w.pin).length) { cosPut(w, it); cosSave(w); } } catch (_) {}
@@ -8775,6 +8783,7 @@ function bloodPeer(p) {   // someone else was caught
    TITLES belong to one player ID. Others are given by the owner or a moderator, signed with their key, so nobody can
    make one up; they're kept on your device and shown to everyone you meet. */
 const TITLES = { 'HN-2682-PUA3': 'First Man',   // the first person who ever joined the game
+  'HN-NBKW-4XAU': 'First Person',   // a thank you
   'HN-EHJD-QTGG': 'Tester' };   // tests the app: a green badge, no mod powers
 const isTester = pid => TITLES[pid] === 'Tester';
 const TITLE = { mine: socLoad('title', null) };   // { x: text ('' = none), ts, sig }
