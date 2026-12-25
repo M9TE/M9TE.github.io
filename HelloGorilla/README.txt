@@ -21,7 +21,7 @@ Be the Neighbor (new mode):
 - In VR press the 3 lines button (or Y) and press "Be the Neighbor".
 - "Quick play" puts you with other players, or starts a new server if nobody is playing. The list shows everybody's servers: how many players, and how long the round still takes. "Private server" is only for friends: they press "Join with a code" and type your code. The normal game's lobbies and these servers stay apart.
 - Rounds: at least 2 players. First a minute to look round, then somebody is the Neighbor (everybody gets a turn). A round is 5 minutes, or until the basement is unlocked: then every gorilla gets 250 Keys.
-- As the Neighbor: left stick walks, push it in to run, right stick turns. Trigger catches who is in front of you, opens doors and looks in closets. A jumps, and climbs through a window you stand at. Or hold a window frame with grip and pull yourself through. Only the Neighbor gets through windows; gorillas use the doors.
+- As the Neighbor: left stick walks, push it in to run, right stick turns. Trigger catches who is in front of you, opens doors and looks in closets. A jumps, and climbs through a window you stand at. Or hold a window frame with grip and pull yourself through. Only he can break glass by jumping. Gorillas have no jump button: throw something through the glass, then swing through the window with your arms.
 - To stop: menu, "Be the Neighbor", "Leave this server".
 
 Gorilla height (update):

@@ -486,7 +486,6 @@ function closestSurface(p, maxDist) {
       contact.distance = _closest.distance; contact.point.copy(_closest.point).applyMatrix4(d.object.matrixWorld);
     }
   }
-  if (bnBlocked() && bnPanes().closestPointToPoint(p, _closest, 0, Math.min(maxDist, contact.distance)) && _closest.distance < contact.distance) { contact.distance = _closest.distance; contact.point.copy(_closest.point); }
   if (contact.distance === Infinity) return false;
   contact.normal.copy(p).sub(contact.point);
   const len = contact.normal.length();
@@ -4080,9 +4079,11 @@ const pulledFrom = (all, spot, e) => all.find(t => !t.hidden && t.feet.z <= SAFE
 let pulledUntil = -9;
 function pulledOut() { exitHide(); pulledUntil = elapsed + 1; Sfx.play('spotted'); mpNotice('He found you! RUN!'); }
 /* ---- Nobody keeps the keys for themselves ----
-   Carry a key off his property and it stays behind at the edge. After a minute it slips out of your hand, and for ten
+   You can carry a key off his property, to the car for example, but not across the street or far away: then it stays behind
+   there. After a minute it slips out of your hand, and for ten
    seconds you can't pick it up again, so somebody else gets a go. */
 const KEEP = { max: 60, cool: 10, m: new Map() };
+const keysOk = p => p.x > PROPERTY.x0 - 16 && p.x < PROPERTY.x1 + 16 && p.z > PROPERTY.z0 - 10 && p.z < SAFE_Z;   // his property, the car and his side of the street
 const keepOf = k => { let o = KEEP.m.get(k); if (!o) KEEP.m.set(k, o = { t: 0, off: 0, cool: -9, last: new THREE.Vector3(), has: false, warned: false }); return o; };
 const keyCool = k => elapsed < (KEEP.m.get(k)?.cool ?? -9);
 function keyDropAt(p, fromNet = false) {   // the basement key lies on the floor there, for anybody
@@ -4092,7 +4093,7 @@ function keyDropAt(p, fromNet = false) {   // the basement key lies on the floor
 }
 const _kpF = new THREE.Vector3();
 function keepRules(dt) {
-  if (!gameStarted || !KEY.obj) return; const f = playerFeet(_kpF), ok = onProperty(f) || inBasement(f) || !!PZ.trunkSpot && Math.hypot(f.x - PZ.trunkSpot.x, f.z - PZ.trunkSpot.z) < 4;   // (the red car stands half in his fence: its trunk counts too)
+  if (!gameStarted || !KEY.obj) return; const f = playerFeet(_kpF), ok = keysOk(f) || inBasement(f);
   for (const k of [KEY, PZ.tools.carkey, PZ.tools.rrkey]) {
     if (!k) continue; const o = keepOf(k), mine = k === KEY ? KEY.state === 'held' : k.held >= 0 || k.stuck >= 0;
     if (!mine) { o.off += dt; if (o.off > KEEP.cool) { o.t = 0; o.warned = false; } o.has = false; continue; }
@@ -4103,7 +4104,7 @@ function keepRules(dt) {
     else if (k.held >= 0) { k.fit = null; k.obj.position.copy(o.last); k.obj.position.y += 0.4; releaseThrowable(k.held, new THREE.Vector3()); }
     else { k.obj.position.copy(o.last); k.obj.position.y += 0.4; magnetTrigger(k.stuck, false); }
     o.cool = elapsed + KEEP.cool; o.t = 0; o.has = false; o.warned = false;
-    mpNotice(ok ? 'You held the key for a minute and dropped it. Somebody else can take it now.' : "Keys stay on his property! You dropped it at the edge.");
+    mpNotice(ok ? 'You held the key for a minute and dropped it. Somebody else can take it now.' : "Keys can't go that far from his house! You dropped it.");
   }
 }
 /* ---- Glass that breaks, things you throw, and the Neighbor's TV -------------------------------
@@ -9513,7 +9514,8 @@ function bnSlide2(pos, move) {
 }
 /* ---- through the windows ----
    The ground-floor windows the game's own Neighbor can jump through (with a free spot on both sides). Glass that is
-   still whole breaks. You climb: grip on the frame and pull, or the A button at a window (anywhere else A is a jump). Gorillas can't: see bnPanes. */
+   still whole breaks. You climb: grip on the frame and pull, or the A button at a window (anywhere else A is a jump). Gorillas have no jump
+   button and can't break glass themselves: they throw something through it and then swing through with their arms, like in the normal game. */
 const bnWindows = () => { if (!VAULT.list) vaultSetup(); return VAULT.list.filter(v => !v.fence); };
 function bnArc(p, v, to, lift) {   // from here, over the sill, to the spot on the other side
   const d1 = Math.hypot(v.c.x - p.x, v.c.z - p.z), d2 = Math.hypot(to.x - v.c.x, to.z - v.c.z), kc = THREE.MathUtils.clamp(d1 / (d1 + d2), 0.2, 0.8); let top = v.sill;
@@ -9571,19 +9573,6 @@ function bnJumpStep(dt) {
   BN.walk.air = Math.sin(Math.PI * Math.min(1, t / J.dur)); if (t < J.dur) return;
   BN.jump = null; BN.jumpAt = elapsed + 0.4; BN.walk.air = 0; BN.vy = 0; BN.air = false; BN.step = 0;
   Sfx.step(surfaceAt(J.to), J.to, 14, 0.6, {}); for (let i = 0; i < 2; i++) bnBuzz(i, 0.5, 70);
-}
-/* Only the Neighbor gets through a window. For a gorilla there is something solid in every window of this mode, also when
-   the glass is broken (things you throw still fly through). */
-let _bnPanes = null, _bnPaneBvh = null;
-function bnPanes() {
-  if (_bnPaneBvh) return _bnPaneBvh; const pos = []; _bnPanes = [...WINDOWS, ...SMALL_PANES].map(w => ({ x: w.c[0], z: w.c[1], y0: w.y[0], y1: w.y[1], r: !!w.r, w: w.w }));
-  for (const w of _bnPanes) { const h = w.w / 2 + 0.12, ax = w.r ? 0 : h, az = w.r ? h : 0, y0 = w.y0 - 0.12, y1 = w.y1 + 0.12, q = [[-1, y0], [1, y0], [1, y1], [-1, y0], [1, y1], [-1, y1]]; for (const [k, y] of q) pos.push(w.x + ax * k, y, w.z + az * k); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex([...Array(pos.length / 3).keys()]); return _bnPaneBvh = new MeshBVH(g);
-}
-const bnBlocked = () => BN.on && !BN.me;
-function bnWindowTip() {   // at a broken window: why you can't get through
-  if (elapsed < (BN.tipAt || 0)) return; BN.tipAt = elapsed + 0.3; const h = playerHead(_bnE); bnPanes();
-  for (const g of glassPanes) if (g.broken && g.center.distanceTo(h) < 0.95) { BN.tipAt = elapsed + 25; mpNotice('Only the Neighbor can climb through windows. Use a door!'); return; }
 }
 function bnStep(dt, headLocal, handLocals) {
   refreshDynamicColliders();
@@ -9747,7 +9736,6 @@ function bnUpdate(dt) {
       enemyBrain.state = elapsed - BN.sees < 2.5 ? 'chase' : 'patrol'; enemyEffects(e, v);
     }
   }
-  if (BN.on === 'net' && !BN.me) bnWindowTip();
 }
 // ---- the menu page ----
 const bnRooms = () => { const now = performance.now(), here = MP.joined ? mpRoomName() : null; return [...DIR.seen.values()].filter(l => l.b && l.code && l.n > 0 && now - l.at < 7000 && l.room !== here).sort((a, b) => (a.n >= NET.MAX_PLAYERS) - (b.n >= NET.MAX_PLAYERS) || b.n - a.n || (a.room < b.room ? -1 : 1)); };
@@ -9806,7 +9794,7 @@ function bnPage(g, W, title, sub) {
     else { const l = [...MP.peers.values()].filter(p => p.ready).slice(0, 4); g.fillStyle = UI_PENCIL; fitText(g, l.length ? 'Let someone else be the Neighbor:' : `Tell your friends the code: ${MP.code}`, W / 2, 300, 840, l.length ? 34 : 48, F, l.length ? '' : 'bold'); l.forEach((p, i) => b(90 + i % 2 * 432, 330 + (i >> 1) * 84, 412, 72, p.name, () => { vmToggle(false); bnGive(p.id); }, '#2b6aa8')); }
     b(262, 510, 500, 92, 'Leave this server', () => { vmToggle(false); mpLeaveToSolo(); }, '#a8433a');
     g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(90, 640, 844, 122); inkBox(g, 90, 640, 844, 122, UI_PENCIL, 3); g.fillStyle = UI_INK;
-    const [t1, t2] = BN.me || BN.R.s !== 'play' ? ['Neighbor: left stick walks, push it in to run.', 'Trigger: catch, or use a door. A: jump, or climb a window.'] : ['Find the key and unlock the basement.', 'Stay away from the windows: only the Neighbor fits through.'];
+    const [t1, t2] = BN.me || BN.R.s !== 'play' ? ['Neighbor: left stick walks, push it in to run.', 'Trigger: catch, or use a door. A: jump, or climb a window.'] : ['Find the key and unlock the basement.', 'Throw something to break a window, then swing through it.'];
     fitText(g, t1, W / 2, 678, 800, 32, F); fitText(g, t2, W / 2, 724, 800, 32, F); if (VMENU.note) sub(VMENU.note, 800, UI_RED);
   }
   vmButton(312, 884, 400, 88, 'Back', () => page('main'));
@@ -9814,7 +9802,7 @@ function bnPage(g, W, title, sub) {
 
 // Test hook: drive the locomotion with scripted poses (only with ?gtdebug in the URL).
 if(new URLSearchParams(location.search).has('gtdebug')) {
-  window.__gt = { BN, bnRoundSet, bnRoundSay, bnLeft, bnClockText, WALLET, resetWorld, enterHide, bnStep, bnSlide, bnWalk, agentOf, bnStart, bnStop, bnTrigger, bnGive, bnPlayAi: () => { mpLeave(); MP.code = null; playMode = 'single'; restartEverything(); bnStart('net', true); }, bnRooms, bnQuick, bnJoin, bnMake, bnPaneList: () => (bnPanes(), _bnPanes), bnBecome, sphereCast, glassPanes, breakGlass, doors, bnTime, bnPlayNet, bnCatchable, bnClear, bnNeighbor, bnWindows, bnJump, glassPanes, breakGlass, gorilla, get cam(){ return camera; }, get neighborMixer(){ return neighborMixer; }, KEEP, keepRules, keyDropAt, keyCool, pulledOut, get pulledUntil(){ return pulledUntil; }, ANN, annSend, annGot, annClean, wallRescue, onProperty, updateMagnet, get pr(){ return playerRig; }, agentSetGoal, agentFollow, enemyOpensDoors, enemyBrain, navNearest, get started(){ return gameStarted; }, get mainNavComp(){ return mainNavComp; }, throwables, DIR, RUSH, get frameNow(){ return frameNow; }, NAMING, HINT, naming, nameNeeded, checkName, PROFILE, keyHandPos, CAM, camOn, camDrawInto, camPhotoPress, camRecPress, camDrop, camGrab, camLetGo, camRefresh, camSize, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
+  window.__gt = { BN, bnRoundSet, bnRoundSay, bnLeft, bnClockText, WALLET, resetWorld, enterHide, bnStep, bnSlide, bnWalk, agentOf, bnStart, bnStop, bnTrigger, bnGive, bnPlayAi: () => { mpLeave(); MP.code = null; playMode = 'single'; restartEverything(); bnStart('net', true); }, bnRooms, bnQuick, bnJoin, bnMake, bnPaneList: () => [...WINDOWS, ...SMALL_PANES].map(w => ({ x: w.c[0], z: w.c[1], y0: w.y[0], y1: w.y[1], r: !!w.r, w: w.w })), bnBecome, sphereCast, glassPanes, breakGlass, doors, bnTime, bnPlayNet, bnCatchable, bnClear, bnNeighbor, bnWindows, bnJump, glassPanes, breakGlass, gorilla, get cam(){ return camera; }, get neighborMixer(){ return neighborMixer; }, KEEP, keepRules, keyDropAt, keyCool, pulledOut, get pulledUntil(){ return pulledUntil; }, ANN, annSend, annGot, annClean, wallRescue, onProperty, updateMagnet, get pr(){ return playerRig; }, agentSetGoal, agentFollow, enemyOpensDoors, enemyBrain, navNearest, get started(){ return gameStarted; }, get mainNavComp(){ return mainNavComp; }, throwables, DIR, RUSH, get frameNow(){ return frameNow; }, NAMING, HINT, naming, nameNeeded, checkName, PROFILE, keyHandPos, CAM, camOn, camDrawInto, camPhotoPress, camRecPress, camDrop, camGrab, camLetGo, camRefresh, camSize, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
     setStarted(v){ gameStarted=v; }, MP, mpJoin, enemyTargets, startGame, setDoorGroup, KEY, drawers, interact, setDrawer, keyTryPickup, unlockBasement, get hideState(){ return hideState; }, get hidden(){ return cupboardHidden; }, playerFeet, playerHead, get hideSpots(){ return hideSpots; } };
 }
 
