@@ -92,7 +92,7 @@
 /* Updates: version.json on the website says which version is the newest. When the page opens and there's a newer one, it is
    loaded at once (past the browser's saved copy), before you're in the game. While you play it only tells you, and the menu
    gets an "Update now" button. It never loads itself again for the same version twice, so it can't go round in circles. */
-window.UPD = { build: 20261225190940, next: 0, found: false, done: false, leaving: false, play: false, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261226030645, next: 0, found: false, done: false, leaving: false, play: false, at: 0, busy: null, tell: null,
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
     if (!/^https?:$/.test(location.protocol)) return; this.at = Date.now();
@@ -6512,6 +6512,7 @@ const ROLES = {   // player ID -> role (owner / mod): a badge on their name tag,
   'HN-XJQZ-XUQV': 'owner',   // M9TE in the app
   'HN-DRC9-U9ZX': 'mod',     // nate
   'HN-VFX3-CBFG': 'mod',
+  'HN-3XTM-L3BJ': 'mod',
 };
 // Staff keys: each staff member has a secret key (typed in once on the game page). The game checks it with these public
 // halves, so copying someone's player ID isn't enough to get their badge, ban people or read reports.
@@ -6519,6 +6520,7 @@ const STAFF_PUB = {
   'HN-ASTZ-6R6N': { x: 'lSssTtVNfMcxcy0xQdJ139Az8iTycV4tAItSvkHCJHA', y: 'V15oiCOPjwCxzyCCyqHTfqYnTGY2bK2Rl8RdRB9DiSg' },   // M9TE
   'HN-DRC9-U9ZX': { x: 'kkoI-8GYbOMCSk7mYWmEC005ZCv5aOpS4G9rwBXntPY', y: 'BixZWUj-mSiHSzvMoTCQAYb8TB04HE_iSliRa1B5JDU' },   // nate
   'HN-VFX3-CBFG': { x: 'oFZBr9xjwbt3N1o-J2XVJOA7fdSLCzpG_463szcyfwU', y: 'ceNCKRBVpIHQErZrR77tDu2rFUk6s59qPVsh40M9RoY', code: true },   // moderator (a 20-digit code)
+  'HN-3XTM-L3BJ': { x: '7IXNU0ItdLs1txTvWCNztL7R4tS4Z8gADpTPCCjAygg', y: 'UQVOCBDUxbh96gxutAAd536vwwwaFfB8VRGCrcWi_cc', code: true },   // moderator (a 20-digit code)
   'HN-XJQZ-XUQV': { x: '5V36FG__idXt2MgRPD2GfjS0hBiVeHs-F-hFIBO0Kds', y: 'FIbof_Yi6Ss5v9F2YJX1b0arj5a8rNpVbzEhpahYtHA', code: true }   // M9TE in the app (its key is a 20-digit code)
 };
 const REPORT_BAN_AT = 10;   // this many DIFFERENT players report someone -> they're banned from multiplayer (change it here)
