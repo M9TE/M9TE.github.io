@@ -94,7 +94,7 @@
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261226210405, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261226233408, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -1024,10 +1024,10 @@ function fpsStep() {
   const n = Math.round(L.frames * 1000 / (now - L.at)); L.frames = 0; const long = now - L.at > 3000; L.at = now; if (long) return;
   if (!L.sprite) { const c = document.createElement('canvas'); c.width = 320; c.height = 112; L.g = c.getContext('2d'); L.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, transparent: true, toneMapped: false })); L.sprite.renderOrder = 21; L.sprite.scale.set(0.16, 0.056, 1); L.sprite.position.set(0.25, 0.21, -1); camera.add(L.sprite); }
   const se = renderer.xr.getSession?.(), want = Math.round(se?.frameRate || 72);
-  // a dark rounded plate: a coloured light, the number, and a bar that's full when it runs as fast as your headset can
-  const g = L.g, col = n >= want * 0.95 ? '#5fe07a' : n >= want * 0.7 ? '#ffd23f' : '#ff6b5e'; g.clearRect(0, 0, 320, 112); g.fillStyle = 'rgba(18,20,26,0.78)'; vmRound(g, 2, 2, 316, 108, 26); g.fill();
-  g.fillStyle = col; g.beginPath(); g.arc(40, 46, 13, 0, Math.PI * 2); g.fill(); g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; g.font = `bold 68px ${UI_FONT.type}`; const t = String(n), tw = g.measureText(t).width; g.fillText(t, 70, 70);
-  g.fillStyle = '#aeb6c2'; g.font = `bold 30px ${UI_FONT.type}`; g.fillText('FPS', 82 + tw, 70); g.fillStyle = 'rgba(255,255,255,0.16)'; vmRound(g, 26, 86, 268, 10, 5); g.fill(); g.fillStyle = col; vmRound(g, 26, 86, Math.max(10, 268 * Math.min(1, n / want)), 10, 5); g.fill();
+  // just the number, with a dark edge so it can be read in front of anything: green, yellow or red by how close it is to what your headset can do
+  const g = L.g; g.clearRect(0, 0, 320, 112); g.textAlign = 'right'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round'; g.strokeStyle = 'rgba(8,10,14,0.92)';
+  const put = (t, x, size, w, col) => { g.font = `bold ${size}px ${UI_FONT.type}`; g.lineWidth = w; g.strokeText(t, x, 86); g.fillStyle = col; g.fillText(t, x, 86); };
+  put('FPS', 308, 36, 9, '#fff'); put(String(n), 216, 88, 14, n >= want * 0.95 ? '#6dee88' : n >= want * 0.7 ? '#ffd84d' : '#ff7567');
   L.sprite.material.map.needsUpdate = true; L.sprite.visible = true;
 }
 function tapFeedback(hand, speed) {
@@ -7016,7 +7016,7 @@ function onResize(){ if(!camera||!renderer)return; camera.aspect=window.innerWid
 const NET = {
   APP_ID: 'hello-neighbor-gorilla-tag-vr/v1',
   LOBBY: 'public-lobby',
-  MAX_PLAYERS: 8, MAX_PRIVATE: 12,   // public, private
+  MAX_PLAYERS: 8, MAX_PRIVATE: 12, MAX_LINKS: 24,   // public, private (who fits is counted by meshTransport; the library's own limit is only there as a safety net)
   TRYSTERO_URL: 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm', TRYSTERO_URL2: 'https://esm.sh/trystero@0.27.0',
   POSE_HZ: 15, ENEMY_HZ: 12,
 };
@@ -7067,13 +7067,110 @@ async function makeTrysteroTransport(roomName, maxUsers = NET.MAX_PLAYERS) {
     selfId: self.peerId, handlers: {},
     send(msg, to = null) { action.send(msg, to ? { target: to } : undefined).catch(() => {}); },
     leave() { return room.leave(); },
-    addStream(stream, to = null) { try { room.addStream(stream, to ? { target: to } : undefined)?.catch?.(() => {}); } catch (_) {} },
+    addStream(stream, to = null, meta = null) { try { room.addStream(stream, { ...(to ? { target: to } : {}), ...(meta ? { metadata: meta } : {}) })?.catch?.(() => {}); } catch (_) {} },
+    removeStream(stream, to = null) { try { room.removeStream(stream, to ? { target: to } : undefined)?.catch?.(() => {}); } catch (_) {} },
   };
   action.onMessage((data, ctx) => t.handlers.message?.(data, ctx.peerId));
-  room.onPeerStream((stream, ctx) => t.handlers.stream?.(stream, ctx?.peerId));
+  room.onPeerStream((stream, ctx) => t.handlers.stream?.(stream, ctx?.peerId, ctx?.metadata));
   room.onPeerJoin(ctx => t.handlers.join?.(ctx.peerId));
   room.onPeerLeave(ctx => t.handlers.leave?.(ctx.peerId));
   room.onError(err => { if (err.code === 'room-full') t.handlers.full?.(); else console.warn('[multiplayer]', err.code, err.message); });
+  return t;
+}
+/* EVERYBODY IN A LOBBY SEES AND HEARS EVERYBODY.
+   Players are linked straight to each other, but two of them can't always reach each other (their internet doesn't let
+   them, or the link is still being made). Every player says who they are linked to; whoever is missing someone asks a
+   player who does have them to pass everything on, voice too. The rest of the game notices nothing of it.
+   It also counts who was here first: only the ones who really don't fit any more leave, and they leave completely
+   (they used to stay behind in the same lobby as a second group that nobody could see).
+   Messages: ~l who I'm linked to, ~w pass these on to me, ~r passed on, ~s pass this on to one player. */
+function meshTransport(b, { max = 0, creating = false, again = null } = {}) {
+  const now = () => performance.now(), me = b.selfId, born = now();
+  const D = new Map(), G = new Set(), V = new Map(), want = new Map(), miss = new Map(), limbo = new Map(), lost = new Map(), gone = new Map();   // D: linked, G: the game knows them, V: passed on by someone, limbo: the link just broke
+  const lease = new Map(), heard = new Map(), passed = new Map();   // what I pass on to whom, everybody's voice, whose voice I pass on to whom
+  let checked = creating, first = 0, told = false, over = false, dead = false, busy = false, grace = 0, soon = 0, asked = new Set();
+  const t = { selfId: me, handlers: {}, max };
+  const fresh = d => now() - d.at < 10000, isGone = id => now() - (gone.get(id) ?? -1e9) < 5000;
+  const holders = id => [...D].filter(([z, d]) => z !== id && d.l && fresh(d) && d.l.has(id)).map(([z]) => z);
+  function beat(to = null) {
+    if (dead || busy) return; const l = {}; for (const [id, d] of D) if (fresh(d)) l[id] = d.born == null ? -1 : Math.round(now() - d.born);
+    b.send({ t: '~l', l, a: Math.round(now() - born), m: t.max || 0 }, to);
+  }
+  const mix = x => { let h = 7; for (let i = 0; i < x.length; i++) h = h * 31 + x.charCodeAt(i) >>> 0; return h; };   // (so not everybody asks the same player)
+  const beatSoon = () => { if (!soon) soon = setTimeout(() => { soon = 0; beat(); }, 80); };
+  // Is this lobby too full for me? Only the players who were here before me count (at the same moment: the lowest id).
+  function check() {
+    if (told || dead) return; let m = t.max, known = false; const B = new Map();
+    for (const [id, d] of D) { if (d.m) m = m ? Math.min(m, d.m) : d.m; if (d.l) { known = true; B.set(id, d.born); for (const [q, a] of d.l) if (q !== me && !B.has(q) && a >= 0) B.set(q, now() - a); } else if (now() - d.since > 3500) B.set(id, -1e12); }
+    if (!known) return; let n = 0; for (const [id, at] of B) if (at < born - 400 || at < born + 400 && id < me) n++;
+    if (m && n >= m && now() - born < 15000 && !creating) { full(); return; }
+    if (!checked) { checked = true; t.handlers.checked?.(); }
+  }
+  function full() { if (told || dead) return; told = over = true; t.handlers.full?.(); }
+  function meet(id) { if (!G.has(id)) { G.add(id); t.handlers.join?.(id); } }
+  function drop(id) { V.delete(id); want.delete(id); limbo.delete(id); lost.delete(id); miss.delete(id); if (G.delete(id)) t.handlers.leave?.(id); }
+  function linked(id) {
+    if (dead) return; const d = D.get(id); if (d) return d; const n = { at: now(), since: now(), l: null, born: null, m: 0 }; D.set(id, n); first ||= now();
+    gone.delete(id); V.delete(id); want.delete(id); limbo.delete(id); lost.delete(id); miss.delete(id); const had = G.has(id); if (had) t.handlers.direct?.(id); else meet(id); beat(id); beatSoon(); return n;
+  }
+  function unlinked(id) {
+    if (!D.delete(id)) return; heard.delete(id); lease.delete(id); for (const [x] of lease) unpass(x, id); for (const k of [...passed.keys()]) if (k.startsWith(id + '>')) passed.delete(k);
+    beatSoon(); if (isGone(id) || !holders(id).length && now() > grace) { drop(id); return; }   // someone else still has them: they're only out of reach
+    limbo.set(id, now()); plan();
+  }
+  // ---- passing on ----
+  function pass(x, y) { const k = x + '>' + y, s = heard.get(y); if (!s || passed.get(k) === s || !D.has(x)) return; if (passed.has(k)) b.removeStream?.(passed.get(k), x); passed.set(k, s); b.addStream?.(s, x, { f: y }); }
+  function unpass(x, y) { lease.get(x)?.delete(y); const k = x + '>' + y, s = passed.get(k); if (s) { passed.delete(k); b.removeStream?.(s, x); } }
+  function plan() {   // who am I missing, and who can pass them on?
+    if (dead || busy) return; const T = now(), C = new Map(); for (const [z, d] of D) if (d.l && fresh(d)) for (const id of d.l.keys()) if (id !== me && !D.has(id) && !isGone(id)) { if (!C.has(id)) C.set(id, []); C.get(id).push(z); }
+    for (const [x, S] of lease) for (const [y, until] of S) if (T > until || !D.has(y)) unpass(x, y);
+    for (const id of [...miss.keys()]) if (!C.has(id)) miss.delete(id);
+    for (const id of [...want.keys()]) if (!C.has(id)) want.delete(id);
+    for (const [id, zs] of C) {
+      if (!miss.has(id)) miss.set(id, T); if (!V.has(id) && !limbo.has(id) && T - miss.get(id) < 2500) continue;   // (a new link needs a moment)
+      const v = V.get(id), z = want.get(id), slow = z && T - Math.max(v?.at || 0, v?.from || miss.get(id)) > 6000, ok = zs.sort();
+      if (!z || !zs.includes(z) || slow) { want.set(id, ok[(slow && z ? ok.indexOf(z) + 1 : mix(me + id)) % ok.length]); if (v) v.from = T; else miss.set(id, T - 2500); }
+    }
+    for (const id of new Set([...V.keys(), ...limbo.keys()])) { if (C.has(id) || T < grace) { lost.delete(id); if (limbo.has(id) && T - limbo.get(id) > 9000 && T > grace) drop(id); continue; } if (!lost.has(id)) lost.set(id, T); if (T - lost.get(id) > 1200) drop(id); }
+    const by = new Map(); for (const [y, z] of want) { if (!by.has(z)) by.set(z, []); by.get(z).push(y); }
+    for (const z of asked) if (!by.has(z) && D.has(z)) b.send({ t: '~w', y: [] }, z);
+    for (const [z, y] of by) b.send({ t: '~w', y }, z); asked = new Set(by.keys());
+  }
+  function got(m, id) {
+    if (dead || !m || typeof m !== 'object') return; const d = D.get(id); if (!d) return; const T = d.at = now();
+    if (m.t === '~l') { d.l = new Map(Object.entries(m.l && typeof m.l === 'object' ? m.l : {}).slice(0, 40).map(([k, a]) => [k, +a])); d.born = T - Math.max(0, +m.a || 0); d.m = Math.max(0, m.m | 0); check(); return; }
+    if (m.t === '~w') { const L = new Set((Array.isArray(m.y) ? m.y : []).filter(y => typeof y === 'string' && y !== id && D.has(y)).slice(0, 20)), S = lease.get(id) || new Map(); lease.set(id, S); for (const y of [...S.keys()]) if (!L.has(y)) unpass(id, y); for (const y of L) { S.set(y, T + 5000); pass(id, y); } return; }
+    if (m.t === '~v') { if (lease.get(id)?.has(m.y)) { const y = m.y; unpass(id, y); lease.get(id).set(y, T + 5000); setTimeout(() => { if (!dead && lease.get(id)?.has(y)) pass(id, y); }, 400); } return; }
+    if (m.t === '~s') { if (D.has(m.to) && m.m && typeof m.m === 'object') b.send({ t: '~r', f: id, m: m.m }, m.to); return; }
+    if (m.t === '~r') {
+      const y = m.f; if (typeof y !== 'string' || y === me || D.has(y) || isGone(y) || !m.m || typeof m.m !== 'object' || !(want.has(y) || V.has(y) || limbo.has(y))) return;   // (nobody can speak for someone I'm linked to)
+      const v = V.get(y); if (v) { v.at = T; v.z = id; } else V.set(y, { z: id, at: T, from: T }); limbo.delete(y); lost.delete(y); meet(y); if (m.m.t === 'bye') { gone.set(y, T); t.handlers.message?.(m.m, y); drop(y); } else t.handlers.message?.(m.m, y); return;
+    }
+    const one = m._1; delete m._1; if (!one && d.l) for (const [x, S] of lease) if (x !== id && S.get(id) > T && D.has(x)) b.send({ t: '~r', f: id, m }, x);
+    if (m.t === 'bye') gone.set(id, T); t.handlers.message?.(m, id);
+  }
+  function bind() {
+    b.handlers.message = got; b.handlers.join = id => { linked(id); }; b.handlers.leave = unlinked; b.handlers.full = () => { if (now() - born < 15000 && !creating) full(); };   // (someone with the older version, who counts for himself)
+    b.handlers.stream = (s, id, meta) => { if (dead) return; const y = meta?.f; if (typeof y === 'string') { if (!D.has(y) && y !== me) t.handlers.stream?.(s, y); return; } heard.set(id, s); t.handlers.stream?.(s, id); for (const [x, S] of lease) if (S.get(id) > now()) pass(x, id); };
+  }
+  t.send = (msg, to = null) => {
+    if (dead || !msg.t) return; if (msg.t === 'p' && !checked && (!first || now() - first < 1500)) return;   // (not seen by anybody until it's sure there is room for you)
+    if (!to) { b.send(msg); return; } if (D.has(to)) { b.send({ ...msg, _1: 1 }, to); return; }
+    const z = V.get(to)?.z || want.get(to); if (z && D.has(z)) b.send({ t: '~s', to, m: msg }, z);
+  };
+  t.addStream = (s, to = null) => { t.stream = s; if (!dead && (!to || D.has(to))) b.addStream?.(s, to); };
+  t.removeStream = (s, to = null) => { if (!dead) b.removeStream?.(s, to); };
+  t.leave = () => { dead = true; clearInterval(t.beat); clearTimeout(soon); return b.leave(); };
+  t.voiceAgain = id => { if (D.has(id)) t.send({ t: 'va' }, id); else { const z = V.get(id)?.z; if (z && D.has(z)) b.send({ t: '~v', y: id }, z); } };   // I should be hearing this player, but I don't
+  t.old = () => { for (const d of D.values()) if (!d.l && now() - d.since > 2500) return true; return false; };   // someone with an older version of the game is here
+  t.away = () => [...V.keys()]; t.links = () => [...D.keys()];
+  // Make every link again, without the game noticing (two groups in one lobby that never found each other).
+  t.again = async () => {
+    if (!again || busy || dead) return false; busy = true; grace = now() + 9000;
+    try { b.handlers = {}; for (const id of [...D.keys()]) { D.delete(id); limbo.set(id, now()); } heard.clear(); lease.clear(); passed.clear(); await b.leave(); const n = await again(); if (dead) { n.leave(); return false; } b = n; bind(); if (t.stream) b.addStream?.(t.stream); } catch (_) {} finally { busy = false; }
+    return true;
+  };
+  t.beat = setInterval(() => { plan(); check(); beat(); }, 1200); bind();
   return t;
 }
 // Same-browser link (BroadcastChannel) for testing several tabs on one computer: ?net=local
@@ -7122,7 +7219,8 @@ async function mpJoin() {
   const roomName = mpRoomName();
   mpNotice(MP.code ? `Joining lobby ${MP.code}…` : 'Joining multiplayer lobby…');
   try {
-    const t = MP.mode === 'local' ? makeLocalTransport(roomName) : await inTime(makeTrysteroTransport(roomName, MP.isPublic === true ? NET.MAX_PLAYERS : NET.MAX_PRIVATE), 20000, t => t.leave());   // (joined by code: not known yet, see lobbyFull)
+    const link = async () => MP.mode === 'local' ? makeLocalTransport(roomName) : await inTime(makeTrysteroTransport(roomName, NET.MAX_LINKS), 20000, t => t.leave());
+    const t = meshTransport(await link(), { max: MP.isPublic === true ? NET.MAX_PLAYERS : MP.isPublic === false ? NET.MAX_PRIVATE : 0, creating: !!MP.creating, again: link });   // (joined by code: public or private isn't known yet, the others say it)
     if (my !== MP.joinNo) { try { await t.leave(); } catch (_) {} return; }
     if (fredbearMode) setFredbearMode(false, true); MP.fredWant = 0; MP.warned = false;
     if (worldReady && !MP.creating) resetWorld();   // your own game's broken windows, open doors and moved things don't come along: the lobby's state is sent to you
@@ -7134,13 +7232,12 @@ async function mpJoin() {
     if (VOICE.stream) t.addStream?.(VOICE.stream);
     t.handlers.join = on(id => { MP.left.delete(id); mpPeer(id); mpSend({ t: 'ver', b: UPD.build }, id); setTimeout(srvPush, 400); mpSendPose(true, id); staffProve(id); if (VOICE.stream) t.addStream?.(VOICE.stream, id); DIR.lastSent = 0; if (mpSpeaksFor(id)) { mpSendSnapshot(id); mpSend(roomMsg(), id); bnRoundSay(id); } throwables.forEach((h, i) => { if (h.held >= 0) mpSend({ t: 'tg', i, h: handSide(h.held), ...(h.fit && h.relQ ? { q: h.relQ.toArray().map(v => +v.toFixed(3)), e: +h.fit.e.toFixed(3) } : {}) }, id); }); });
     t.handlers.leave = on(mpPeerGone);
-    t.handlers.full = async () => {   // lobby full: try the next one
-      if (MP.peers.size || MP.transport !== t) return;
-      if (MP.code) { await t.leave(); MP.joined = false; MP.joining = false; MP.transport = null; mpNotice(`Lobby ${MP.code} is full.`); return; }
-      await t.leave(); MP.joined = false; MP.joining = false; MP.transport = null; MP.lobbyIndex++; mpJoin();
-    };
+    t.handlers.direct = on(id => { if (VOICE.stream) t.addStream(VOICE.stream, id); });   // (someone we already had, now linked straight to us)
+    t.handlers.checked = on(() => mpSendPose(true));
+    t.handlers.full = on(() => setTimeout(() => { if (MP.transport === t) mpNoRoom(); }, 0));
     mpNotice(MP.code ? `In lobby ${MP.code} as ${MP.me.name}. Press ${menuKey()} for the menu.` : `In multiplayer lobby ${MP.lobbyIndex} as ${MP.me.name}. Press ${menuKey()} for the menu.`);
-    lobbyArrive(t); setTimeout(() => mpWhoIsHere(t), 4200);
+    const made = MP.creating; lobbyArrive(t); setTimeout(() => mpWhoIsHere(t), 4200);
+    if (!made && MP.code) setTimeout(() => { if (MP.transport === t && !MP.peers.size) t.again(); }, 11000);   // (a code someone gave you: somebody should be there)
   } catch (e) {
     if (my !== MP.joinNo) return;
     console.warn('[multiplayer] could not connect', e);
@@ -7161,11 +7258,15 @@ function lobbyArrive(t) {
   if (MP.creating) { MP.creating = false; ROOM.heardAt = performance.now(); if (MP.isPublic === false && MP.rules) { ROOM.noReset = MP.rules.noReset; ROOM.peace = MP.rules.peace; } MP.rules = null; resetWorld(); if (ROOM.peace) { peaceSet(true); return; } if (MP.fredStart && MP.isPublic === false) setFredbearMode(true); return; }
   setTimeout(() => { if (MP.transport === t && MP.joined && !MP.peers.size) resetWorld(); }, 3500);
 }
-// By code you don't know yet if a lobby is public (8 players) or private (12): whoever is one too many leaves again.
-function lobbyFull() {
-  if (!MP.joined || MP.isPublic !== true || MP.count() <= NET.MAX_PLAYERS || performance.now() - (ROOM.joinAt || 0) > 15000 || [...MP.peers.values()].filter(p => p.ready).length < NET.MAX_PLAYERS) return;
-  const c = MP.code; mpLeaveToSolo(); mpNotice(c ? `Lobby ${c} is full (8 players).` : 'That lobby is full.');
+// There turned out to be no room. If any server was fine (a random one, or one from the list), you get another one or a new
+// one of your own; if it was that one you wanted (a code, a friend), you hear that it's full.
+function mpNoRoom() {
+  const c = MP.code, any = MP.anyRoom, bn = BN.on === 'net' || !!BN.expect; FULL.set(mpRoomName(), performance.now());
+  if (!any) { mpLeaveToSolo(); mpNotice(c ? `Lobby ${c} is full.` : 'That lobby is full.'); return; }
+  if (bn) { bnStop(); BN.expect = null; mpNotice('That server just filled up. Making a new one...'); bnMake(true).then(() => { BN.quick = true; }); return; }
+  mpNotice('That server just filled up. Finding you another one...'); mpAnyServer();
 }
+const FULL = new Map();   // servers that had no room for us, and when
 function sendToSpawn() {
   trapFree();
   if (cupboardHidden) exitHide();
@@ -7954,7 +8055,7 @@ async function socJoinFriend(pid) {
   if (socSameLobby(w)) { mpNotice(`You're already in ${name}'s lobby.`); return; }
   vmToggle(false);
   if (w.code) { await mpSwitchLobby(w.code, w.pub, true); mpNotice(`Joined ${name} in ${w.pub ? 'lobby ' + w.code : 'their private lobby'}.`); return; }
-  mpLeave(); mindReset(); MP.code = null; MP.isPublic = true; MP.lobbyIndex = w.idx || 1; playMode = 'multi'; MP.creating = false;
+  mpLeave(); mindReset(); MP.code = null; MP.isPublic = true; MP.lobbyIndex = w.idx || 1; playMode = 'multi'; MP.creating = false; MP.anyRoom = false;
   if (!VOICE.asked) voiceStart();
   await mpJoin(); mpNotice(`Joined ${name} in public lobby ${MP.lobbyIndex}.`);
 }
@@ -7975,6 +8076,7 @@ const UPDATES = [
     'Appear offline to your friends: Friends page.',
     'New shop, new menu, new FPS counter, better ragdolls.',
     'Much smoother: a lot less for your headset and the internet to do.',
+    'Everybody in a server sees and hears each other. All servers full? You get a new one.',
   ] },
   { id: 'bn-dec26', date: 'Dec 26', title: 'Be the Neighbor is new', lines: [
     'Neighbor: no camping, and you have to get close to catch someone.',
@@ -8776,7 +8878,6 @@ function vmDraw() {
   if (PREV.plane) PREV.plane.visible = VMENU.page === 'cos'; camPlace();
   VMENU.tex.needsUpdate = true;
 }
-function vmRound(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function vmKeypad(mode) {
   VMENU.page = 'keypad'; VMENU.kpMode = mode; VMENU.kpFred = false; VMENU.kpOpt = null; VMENU.note = '';
   VMENU.code = mode === 'join' || mode === 'staff' ? '' : String(1000 + Math.floor(Math.random() * 9000));
@@ -9510,10 +9611,10 @@ function mpLeaveToSolo() {
   restartEverything();
   mpNotice(wasIn ? 'Left the lobby. New game, playing alone.' : 'New game. The Neighbor forgot everything.');
 }
-async function mpSwitchLobby(code, isPublic, joining) {
+async function mpSwitchLobby(code, isPublic, joining, anyRoom = false) {   // anyRoom: picked from the public list, another server is just as good
   if (banBlocked()) return;
   mpLeave(); mindReset();   // a new lobby: a Neighbor who doesn't know you yet
-  MP.code = code; MP.isPublic = isPublic; MP.lobbyIndex = 1; playMode = 'multi'; MP.creating = !joining;
+  MP.code = code; MP.isPublic = isPublic; MP.lobbyIndex = 1; playMode = 'multi'; MP.creating = !joining; MP.anyRoom = anyRoom;
   if (!VOICE.asked) voiceStart();
   await mpJoin(); if (!MP.joined || MP.code !== code) return;   // (offline, or you picked something else meanwhile)
   mpNotice(joining ? `Joined lobby ${code}` : `Made ${isPublic ? 'public' : 'private'} lobby ${code}. Friends join with code ${code}.`);
@@ -9528,7 +9629,7 @@ async function dirOpen() {
       await DIR.closing;
       const t = MP.mode === 'local' ? makeLocalTransport('lobby-directory') : await makeTrysteroTransport('lobby-directory', 100);
       t.handlers.message = (m, from) => {
-        if (!m) return;
+        if (!m) return; if (m.t === 'lob') splitHeard(m, from);
         if ((m.t === 'lob' || m.t === 'bnl' && bnHeard(m)) && typeof m.room === 'string') { if (srvFuller(DIR.seen, m, from)) DIR.seen.set(m.room, { room: m.room, code: m.code, idx: m.idx, n: m.n | 0, from, at: performance.now(), ...bnHeard(m) }); }
         else if (m.t === 'lask') srvAnswer(m, from, t); else if (m.t === 'lsv') srvGot(m, from);
         else if (m.t === 'solo') { if (STAFF.ok && !m.off) SRV.solo.set(from, { n: cleanName(repStr(m.n, 16), repStr(m.id, 12)), pid: repStr(m.id, 12), r: Math.max(0, m.r | 0), at: performance.now() }); else SRV.solo.delete(from); }
@@ -9542,6 +9643,17 @@ async function dirOpen() {
     DIR.opening = null; return DIR.t;
   })();
   return DIR.opening;
+}
+/* Two groups in the same server that never found each other: each has its own host, and both say they run this server.
+   The smaller group's host connects again (its own people stay: see meshTransport). If that doesn't help and you're alone
+   there anyway, you go to another server, where you do see people. */
+const SPLIT = { room: '', from: null, since: 0, at: 0, tries: 0, next: 0 };
+function splitHeard(m, from) {
+  if (!MP.joined || !MP.isHost() || m.room !== mpRoomName() || from === MP.selfId || MP.peers.has(from)) return; const now = performance.now(), n = m.n | 0;
+  if (SPLIT.room !== m.room || SPLIT.from !== from && now - SPLIT.at > 6000) { if (SPLIT.room !== m.room) SPLIT.tries = 0; SPLIT.room = m.room; SPLIT.from = from; SPLIT.since = now; } if (now - SPLIT.at > 8000) SPLIT.since = now; SPLIT.at = now;
+  if (now - SPLIT.since < 5000 || now < SPLIT.next || now - SPLIT.since < 17000 && (MP.count() > n || MP.count() === n && MP.selfId < from)) return;   // (the smaller group first, then the other one too)
+  if (n + MP.count() > NET.MAX_PLAYERS || SPLIT.tries >= 2) { if (!MP.peers.size && MP.anyRoom && !BN.on) { SPLIT.next = now + 20000; FULL.set(m.room, now); mpNotice("Can't reach the players in this server. Finding you another one..."); mpAnyServer(); } return; }
+  SPLIT.next = now + 10000; SPLIT.tries++; MP.transport?.again?.();
 }
 function dirAnnounce(to) {   // (private lobbies are never announced)
   if (!DIR.t || !MP.joined || MP.isPublic !== true || !MP.isHost()) return;
@@ -9653,8 +9765,8 @@ function srvList() {
 }
 async function srvJoin(l) {
   if (banBlocked()) return; vmToggle(false);
-  if (l.code) return mpSwitchLobby(l.code, !l.priv, true);
-  mpLeave(); mindReset(); MP.code = null; MP.isPublic = true; MP.lobbyIndex = l.idx || 1; playMode = 'multi'; MP.creating = false;
+  if (l.code) return mpSwitchLobby(l.code, !l.priv, true, !l.priv);
+  mpLeave(); mindReset(); MP.code = null; MP.isPublic = true; MP.lobbyIndex = l.idx || 1; playMode = 'multi'; MP.creating = false; MP.anyRoom = true;
   if (!VOICE.asked) voiceStart();
   await mpJoin();
 }
@@ -9664,15 +9776,20 @@ async function mpJoinRandom() {
   if (!VOICE.asked) voiceAutoStart();
   await dirOpen();
   await new Promise(r => setTimeout(r, 2600)); if (my !== MP.pick) return;
-  const now = performance.now(), here = MP.joined ? mpRoomName() : null;
-  const list = [...DIR.seen.values()].filter(l => now - l.at < 9000 && l.n > 0 && l.n < NET.MAX_PLAYERS && l.room !== here && !l.b);
+  await mpAnyServer(MP.joined ? mpRoomName() : null);
+}
+// Any public server with room (where most people are). All of them full? Then you get a new one, and the next players come to you.
+async function mpAnyServer(here = null) {
+  const now = performance.now(), was = room => now - (FULL.get(room) ?? -1e9) < 60000, all = [...DIR.seen.values()].filter(l => now - l.at < 9000 && l.n > 0 && !l.b);
+  const list = all.filter(l => l.n < NET.MAX_PLAYERS && l.room !== here && !was(l.room)).sort((a, b) => b.n - a.n);
   if (MP.joined) mindReset();   // left one lobby for another: a Neighbor who doesn't know you yet
-  mpLeave(); playMode = 'multi';
-  if (list.length) {
-    const l = list.sort((a, b) => b.n - a.n)[0];   // where most people are
-    MP.code = l.code || null; MP.isPublic = true; MP.lobbyIndex = l.idx || 1;
-  } else { MP.code = null; MP.isPublic = true; MP.lobbyIndex = 1; }
-  await mpJoin();
+  mpLeave(); playMode = 'multi'; MP.isPublic = true; MP.anyRoom = true; MP.creating = false; let fresh = false;
+  if (list.length) { MP.code = list[0].code || null; MP.lobbyIndex = list[0].idx || 1; }
+  else {   // the first number nobody is using
+    let i = 1; const used = new Set(all.map(l => l.room)); while (i < 999 && (used.has(NET.LOBBY + '-' + i) || was(NET.LOBBY + '-' + i) || NET.LOBBY + '-' + i === here)) i++;
+    MP.code = null; MP.lobbyIndex = i; fresh = all.some(l => l.room !== here) || FULL.size > 0;
+  }
+  const pick = MP.pick; await mpJoin(); if (fresh && MP.joined && MP.pick === pick) mpNotice(`All servers are full, so this is a new one: public server ${MP.lobbyIndex}.`);
 }
 
 /* ---------- voice chat ---------- */
@@ -9689,10 +9806,37 @@ async function voiceStart() {
   if (MP.mode !== 'online' || !navigator.mediaDevices?.getUserMedia) return null;
   try {
     VOICE.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    voiceSetMuted(VOICE.muted);
+    voiceSetMuted(VOICE.muted); voiceEar();
     MP.transport?.addStream?.(VOICE.stream);
   } catch (e) { console.warn('[voice] no microphone', e); mpNotice(`No microphone (${e?.name || 'error'}): you can still hear other players.`); }
   return VOICE.stream;
+}
+// How loud your own microphone is: with it the others can tell "they're talking but I hear nothing" and ask for your voice again.
+function voiceEar() { try { const ctx = Sfx.ensure(), a = ctx.createAnalyser(); a.fftSize = 512; VOICE.ear?.src.disconnect(); const src = ctx.createMediaStreamSource(VOICE.stream); src.connect(a); VOICE.ear = { src, a, buf: new Float32Array(512), at: -1e9 }; } catch (_) { VOICE.ear = null; } }
+const voiceMine = () => !VOICE.stream || VOICE.muted ? undefined : VOICE.ear && performance.now() - VOICE.ear.at < 1200 ? 2 : 1;   // 1: microphone on, 2: talking right now
+const voiceLevel = v => { v.a.getFloatTimeDomainData(v.buf); let s = 0; for (const x of v.buf) s += x * x; return Math.sqrt(s / v.buf.length); };
+/* Keeps voice chat going, once a second: sound that the headset paused (you took it off) starts again, a microphone that
+   stopped (another app took it) is opened again, and a player whose voice never came or went silent is asked to send it again. */
+async function voiceCare() {
+  const now = performance.now(); if (VOICE.ear && !VOICE.muted && now > (VOICE.earAt || 0)) { VOICE.earAt = now + 150; if (voiceLevel(VOICE.ear) > 0.02) VOICE.ear.at = now; }
+  if (now < (VOICE.careAt || 0) || document.hidden || !MP.joined) return; VOICE.careAt = now + 1000;
+  if (audioCtx && audioCtx.state !== 'running') { audioCtx.resume?.()?.catch?.(() => {}); return; }
+  for (const v of VOICE.peers.values()) if (v.el.paused) v.el.play().catch(() => {});
+  const tr = VOICE.stream?.getAudioTracks()[0]; if (VOICE.stream && tr?.readyState === 'live' && !tr.muted) VOICE.micOk = now;
+  if (VOICE.stream && now - (VOICE.micOk ||= now) > 4000 && now > (VOICE.micTry || 0)) { VOICE.micTry = now + 15000; voiceRestart(); }
+  for (const [id, p] of MP.peers) {
+    const v = VOICE.peers.get(id), mic = p.slow?.mc, there = v && v.el.srcObject?.getAudioTracks().some(q => q.readyState === 'live');
+    if (!mic || !MP.awake(p) || there && (mic !== 2 || now - (v.loudAt || 0) < 2500)) { if (!mic || there && mic !== 2) p.deaf = Math.max(0, (p.deaf || 0) - 0.2); else p.deaf = 0; if (v?.loudAt && now - v.loudAt < 2500) p.asked = 0; continue; }
+    p.deaf = (p.deaf || 0) + 1; if (p.deaf >= 5 + 5 * Math.min(6, p.asked || 0)) { p.deaf = 0; p.asked = (p.asked || 0) + 1; MP.transport?.voiceAgain?.(id); }
+  }
+}
+async function voiceRestart() {
+  const was = VOICE.stream; let s; try { s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (_) { return; }
+  MP.transport?.removeStream?.(was); for (const q of was.getTracks()) q.stop(); VOICE.stream = s; VOICE.micOk = performance.now(); voiceSetMuted(VOICE.muted); voiceEar(); MP.transport?.addStream?.(s);
+}
+function voiceResend(id) {   // someone doesn't hear me
+  const s = VOICE.stream, t = MP.transport, now = performance.now(), p = MP.peers.get(id); if (!s || !t || !p || now - (p.resentAt ?? -1e9) < 3000) return; p.resentAt = now;
+  t.removeStream(s, id); setTimeout(() => { if (MP.transport === t && VOICE.stream) t.addStream(VOICE.stream, id); }, 300);
 }
 function voiceSetMuted(m) {
   VOICE.muted = m; localStorage.setItem('gtMute', m ? '1' : '0');
@@ -9716,6 +9860,7 @@ function voiceDetach(id) {
 }
 const _vH = new THREE.Vector3(), _vD = new THREE.Vector3();
 function voiceUpdate() {
+  voiceCare();
   if (!VOICE.peers.size) return;
   playerHead(_vH); camera.getWorldDirection(_vD);
   const rx = -_vD.z, rz = _vD.x;   // right = dir × up
@@ -9736,8 +9881,8 @@ const _mpHead = new THREE.Vector3(), _mpFeet = new THREE.Vector3();
    when one of them changes, and otherwise every second and a half (so someone who missed it still gets it). And as long as
    you hold still nothing new has to be told, so then it's a few times a second. */
 const PSEND = { slow: '', slowAt: -1e9, last: null };
-const poseSlow = () => ({ n: MP.me.name, id: PROFILE.pid, pv: MP.isPublic === false ? 1 : MP.isPublic ? 0 : undefined, c: MP.me.color, cs: cosString(cosMine()), tt: titleSay(), rp: Object.keys(SOCIAL.gotreps).length || undefined, vr: renderer.xr.isPresenting ? 1 : 0, mz: MAZE.seed || undefined });
-const POSE_SLOW = ['n', 'id', 'pv', 'c', 'cs', 'tt', 'rp', 'vr', 'mz'];
+const poseSlow = () => ({ n: MP.me.name, id: PROFILE.pid, pv: MP.isPublic === false ? 1 : MP.isPublic ? 0 : undefined, c: MP.me.color, cs: cosString(cosMine()), tt: titleSay(), rp: Object.keys(SOCIAL.gotreps).length || undefined, vr: renderer.xr.isPresenting ? 1 : 0, mz: MAZE.seed || undefined, mc: voiceMine() });
+const POSE_SLOW = ['n', 'id', 'pv', 'c', 'cs', 'tt', 'rp', 'vr', 'mz', 'mc'];
 function poseSame(a, b) {   // nothing you could see has moved
   if (!a || a.hid !== b.hid || a.bn !== b.bn || a.bs !== b.bs || a.bo !== b.bo || a.ud !== b.ud || a.hb !== b.hb || a.nb !== b.nb || a.hl.length !== b.hl.length || a.hl.some((v, i) => v !== b.hl[i])) return false;
   for (const [k, e] of [['h', 0.012], ['f', 0.012], ['l', 0.012], ['r', 0.012], ['q', 0.012], ['lq', 0.02], ['rq', 0.02], ['lc', 0.12], ['rc', 0.12]]) { const x = a[k], y = b[k]; if (!x !== !y) return false; if (x) for (let i = 0; i < x.length; i++) if (Math.abs(x[i] - y[i]) > e) return false; }
@@ -9760,7 +9905,7 @@ function mpSendPose(force = false, to = null) {
   const now = performance.now();
   if (!force && now - MP.lastPoseSent < 1000 / NET.POSE_HZ) return;
   if (to) { mpSend(mpPoseMessage(), to); return; }
-  const slow = JSON.stringify(poseSlow()), full = force || slow !== PSEND.slow || now - PSEND.slowAt > 1500, m = mpPoseMessage(full);
+  const slow = JSON.stringify(poseSlow()), full = force || slow !== PSEND.slow || now - PSEND.slowAt > 1500 || MP.transport.old?.(), m = mpPoseMessage(full);
   if (!full && now - MP.lastPoseSent < 240 && poseSame(PSEND.last, m)) return;
   if (full) { PSEND.slow = slow; PSEND.slowAt = now; } PSEND.last = m; MP.lastPoseSent = now; mpSend(m);
 }
@@ -9789,6 +9934,7 @@ function mpOnMessage(m, from) {
       if ((m.n && m.n !== (p.rawName ?? p.name)) || (typeof m.id === 'string' && m.id !== p.pid)) { if (typeof m.id === 'string') p.pid = m.id.slice(0, 12); p.rawName = m.n; p.name = cleanName(m.n || p.name, p.pid); if (p.stfMsg) staffCheckPeer(p); mpNameTag(p); mpRefreshTags(); } if (m.c && m.c !== p.color) { p.color = m.c; p.avatar.fur.color.set(m.c); setRigColor(p.avatar.rig, m.c); } if (typeof m.cs === 'string' && m.cs !== p.cs) { p.cs = m.cs; mpPeerCosmetics(p); } if (first) mpCame(p); break; }
     case 'bnc': case 'bng': case 'bnr': case 'bnq': bnNet(m, from); break;
     case 'ver': updHeard(m.b); break;
+    case 'va': voiceResend(from); break;
     case 'lb': lbGot(m); break;
     case 'fr': case 'fa': case 'fx': socOnLobby(m, from); break;
     case 'stf': { const p = mpPeer(from); p.stfMsg = m; staffCheckPeer(p); break; }
@@ -9969,7 +10115,7 @@ const VOICE_TALK = 0.014;   // how loud a voice has to be (after the microphone'
 function mpUpdateMouths(dt) {
   for (const [id, p] of MP.peers) {
     const v = VOICE.peers.get(id); let lvl = 0;
-    if (v && v.meter) { v.meter.getFloatTimeDomainData(v.buf); let sum = 0; for (let i = 0; i < v.buf.length; i++) sum += v.buf[i] * v.buf[i]; lvl = Math.sqrt(sum / v.buf.length); }
+    if (v && v.meter) { v.meter.getFloatTimeDomainData(v.buf); let sum = 0; for (let i = 0; i < v.buf.length; i++) sum += v.buf[i] * v.buf[i]; lvl = Math.sqrt(sum / v.buf.length); if (lvl > 1e-4) v.loudAt = performance.now(); }
     const c = p.talk || 0; p.talk = c + (lvl - c) * (1 - Math.exp(-(lvl > c ? 30 : 13) * dt));
     const up = !!p.mouthNow, st = p.talk > VOICE_TALK * (up ? 0.7 : 1);   // (a little slack, so it doesn't flicker)
     if (st !== up && elapsed > (p.mouthAt || 0)) { p.mouthNow = st; p.mouthAt = elapsed + 0.07; }
@@ -10077,7 +10223,7 @@ function mpUpdate(dt) {
   MP.wasHost = host;
   if (host && fredbearMode && !fredAllowed()) setFredbearMode(false);   // the moderator who wanted Fredbear here left
   if (MP.fredWant && performance.now() < MP.fredWant) { if (fredAllowed()) { MP.fredWant = 0; if (!fredbearMode) setFredbearMode(true, true); } }
-  mapResetStep(host); if (ROOM.joinAt && elapsed > (MP.fullAt || 0)) { MP.fullAt = elapsed + 2; lobbyFull(); }
+  mapResetStep(host);
 }
 // Players the enemy can go after: you and everyone in the lobby.
 function enemyTargets() {
@@ -10455,7 +10601,7 @@ async function bnMake(open) {   // a new server: public (in the list) or private
   if (MP.joined && MP.code === code) mpNotice(open ? 'Your server is in the list. Waiting for players...' : `Friends join with code ${code}. You need 2 players. No Keys in here.`);
 }
 const bnPlayNet = () => bnMake(false);
-async function bnJoin(l) { vmToggle(false); BN.want = null; BN.quick = false; BN.expect = l.code; await mpSwitchLobby(l.code, true, true); }
+async function bnJoin(l) { vmToggle(false); BN.want = null; BN.quick = false; BN.expect = l.code; await mpSwitchLobby(l.code, true, true, true); }
 async function bnQuick() {   // where most people are, or a new server
   if (BN.finding) return; BN.finding = true; const my = MP.pick, t0 = performance.now(); VMENU.note = ''; vmDraw();
   try { await dirOpen(); while (!bnRooms().some(l => l.n < NET.MAX_PLAYERS) && performance.now() - Math.max(t0, 0) < (BN.lookAt0 && t0 - BN.lookAt0 > 3500 ? 300 : 3000)) await new Promise(q => setTimeout(q, 150)); }
@@ -10499,7 +10645,7 @@ function bnPage(g, W, title, sub) {
 
 // Test hook: drive the locomotion with scripted poses (only with ?gtdebug in the URL).
 if(new URLSearchParams(location.search).has('gtdebug')) {
-  window.__gt = { BN, bnRoundSet, bnRoundSay, bnLeft, bnClockText, WALLET, resetWorld, enterHide, bnStep, bnSlide, bnWalk, agentOf, bnStart, bnStop, bnTrigger, bnGive, bnPlayAi: () => { mpLeave(); MP.code = null; playMode = 'single'; restartEverything(); bnStart('net', true); }, bnRooms, bnQuick, bnJoin, bnMake, bnPaneList: () => [...WINDOWS, ...SMALL_PANES].map(w => ({ x: w.c[0], z: w.c[1], y0: w.y[0], y1: w.y[1], r: !!w.r, w: w.w })), bnBecome, sphereCast, glassPanes, breakGlass, doors, bnTime, bnPlayNet, bnCatchable, bnClear, bnNeighbor, bnWindows, bnJump, glassPanes, breakGlass, gorilla, get cam(){ return camera; }, get neighborMixer(){ return neighborMixer; }, KEEP, keepRules, keyDropAt, keyCool, pulledOut, get pulledUntil(){ return pulledUntil; }, ANN, annSend, annGot, annClean, wallRescue, onProperty, updateMagnet, get pr(){ return playerRig; }, agentSetGoal, agentFollow, enemyOpensDoors, enemyBrain, navNearest, get started(){ return gameStarted; }, get mainNavComp(){ return mainNavComp; }, throwables, DIR, RUSH, get frameNow(){ return frameNow; }, NAMING, HINT, naming, nameNeeded, checkName, PROFILE, keyHandPos, CAM, camOn, camDrawInto, camPhotoPress, camRecPress, camDrop, camGrab, camLetGo, camRefresh, camSize, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, lobbyFull, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
+  window.__gt = { BN, bnRoundSet, bnRoundSay, bnLeft, bnClockText, WALLET, resetWorld, enterHide, bnStep, bnSlide, bnWalk, agentOf, bnStart, bnStop, bnTrigger, bnGive, bnPlayAi: () => { mpLeave(); MP.code = null; playMode = 'single'; restartEverything(); bnStart('net', true); }, bnRooms, bnQuick, bnJoin, bnMake, bnPaneList: () => [...WINDOWS, ...SMALL_PANES].map(w => ({ x: w.c[0], z: w.c[1], y0: w.y[0], y1: w.y[1], r: !!w.r, w: w.w })), bnBecome, sphereCast, glassPanes, breakGlass, doors, bnTime, bnPlayNet, bnCatchable, bnClear, bnNeighbor, bnWindows, bnJump, glassPanes, breakGlass, gorilla, get cam(){ return camera; }, get neighborMixer(){ return neighborMixer; }, KEEP, keepRules, keyDropAt, keyCool, pulledOut, get pulledUntil(){ return pulledUntil; }, ANN, annSend, annGot, annClean, wallRescue, onProperty, updateMagnet, get pr(){ return playerRig; }, agentSetGoal, agentFollow, enemyOpensDoors, enemyBrain, navNearest, get started(){ return gameStarted; }, get mainNavComp(){ return mainNavComp; }, throwables, DIR, RUSH, get frameNow(){ return frameNow; }, NAMING, HINT, naming, nameNeeded, checkName, PROFILE, keyHandPos, CAM, camOn, camDrawInto, camPhotoPress, camRecPress, camDrop, camGrab, camLetGo, camRefresh, camSize, PARKED, TOWN, groundHeightAt, EDGE, keepInside, roadZ, roadHeight, VIEW, WOOD, inView, FACE, mpUpdateMouths, VOICE, vmKeypad, mapResetIn, socPeerOf, SRV, srvSolo, roomDo, roomMsg, peaceSet, nameReset, titleGive, titlePeer, titleClean, banMe, banLeftText, banSend, banOnMsg, randomName, mpNameTag, SHOP, shopPress, shopUpdate, BLOOD, bloodMe, bloodBurst, ragSpawn, TURN, turnBy, fitsLoad, cosClean, cosPut, cosString, cosParse, myTitle, REACH, ROOM, predictGoal, leadTarget, rushZ, isSlippery, animateAt: () => lastTime, BAS, basUpdate, basementGo, basementFinish, inBasement, WALLET, walletAdd, walletLoad, cosBuy, cosPrice, SET, SET_LIVE, setSave, NB, nbToggle, makeNbRig, badName, mapReset, worldBorn, crowdSpeed, serverClose, fredAllowed, ENEMY_SPEED, get fredbear(){ return fredbearMode; }, canEnemySee, get walls(){ return solidMeshes; }, get frameErrors(){ return frameErrors; }, tick: t => animate(t), modSpawn, cloneStep, neighborsAround, keepApart, modClearSpawns, cloneCalm, uploadTextures, navPath, crowdMap, enemyHear, springTrap, placeTrap, CULL, cullUpdate, get doorsAll(){ return doors; }, RUSH, rushStart, launchPlayer, TRAPS, SKY, SRV, DIR, srvList, srvAsk, srvJoin, modNick, mpNameTag, mpShownName, handsBusyUpdate, multiCaught, Sfx, get solids(){ return solidMeshes; }, HEIGHT, heightStep, heightReset, get groundOffset(){ return groundOffset; }, palmWorld, holdFit, KEY, handSide, repAsk, UPDATES, newsUnseen, get grips(){ return grips; }, MOD, modMenuToggle, modSpawn, modDis, modSetDis, modOnNet, modConfetti, modUpdate, STAFF, staffSetKey, repSend, banSend, repDeliver, banDeliver, repGroups, REPORT_LIMIT, mpSend, banBlocked, SOCIAL, socProbe, socProbeAll, socJoinFriend, socRequest, socAccept, socInboxOpen, get MP(){ return MP; }, PREV, prevRender, cosThumbs, mpPeerCosmetics, cosOwned, COS_TWEAK, COS_ADJ, COS, COS_FIT, cosMine, cosSave, wearCosmetics, ROLES, PROFILE, checkName, profileUi, mpShownName, get VMENU(){ return VMENU; }, vmDraw, vmToggle, makeRig, poseRig, setMouth, neighborWake, asleep, get neighborActions(){ return neighborActions; }, TV, lobbyArrive, get neighborAnim(){ return neighborAnim; }, VAULT, vaultSetup, glassPanes, breakGlass, resetGlass, enterHide, exitHide, get hideSpots(){ return hideSpots; }, mindPickGoal, hideFront, MIND, mindReset, onProperty, mindLearn, mpLeaveToSolo, restartEverything, Sfx, surfaceAt, placePlayerAt, mpNotice, curlFingers, FINGER_AXES_L, predictEscape, pickSearchSpot, lastKnownPlayer, resetDoorsToStart, doors, pickPatrolSpot, FINGER_AXES, FINGER_BEND, FINGER_SIGN, VMENU, vmToggle, vmPress, vmDraw, DIR, VOICE, mpJoinRandom, mpSwitchLobby, mpLeaveToSolo, mpRoomName, RIG, setPlayerColor, poseRig, TRAPS, placeTrap, springTrap, enemyTrapStep, get elapsed(){ return elapsed; }, PZ, magnetTrigger, openTrunk, unlockPickDoor, unlockKidDoor, resetPuzzle, BACK_HOLE, get drawersList(){ return drawers; }, glassPanes, breakGlass, throwables, grabThrowable, releaseThrowable, TV, tvSetOn, Sfx, get playMode(){ return playMode; }, pickMode, get jumpscare(){ return jumpscare; }, triggerCaught, resetGame, get playerStart(){ return playerStart; }, enemyBrain, agentOf, get enemy(){ return activeEnemy; }, get anim(){ return neighborAnim; }, get scene(){ return scene; }, get renderer(){ return renderer; }, setFredbearMode, nav, NAV, navPath, navNearest, navWalkable, get doors(){ return doors; }, get solid(){ return solidMeshes; }, gorilla, GT, get rig(){ return playerRig; }, get camera(){ return camera; }, get nick(){ return nickModel; }, step: gorillaStep, placePlayerAt, closestSurface, sphereCast, THREE,
     setStarted(v){ gameStarted=v; }, MP, mpJoin, enemyTargets, startGame, setDoorGroup, KEY, drawers, interact, setDrawer, keyTryPickup, unlockBasement, get hideState(){ return hideState; }, get hidden(){ return cupboardHidden; }, playerFeet, playerHead, get hideSpots(){ return hideSpots; } };
 }
 
