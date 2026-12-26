@@ -282,7 +282,8 @@ Y button menu (left controller)
 - Create public lobby / Create private lobby: type your own code (4 to 6 digits) on the
   keypad. Friends join with that code.
 - Join with code: type a lobby's code.
-- Join random lobby: finds a public lobby with room in it (or the default public lobby).
+- Join random lobby: finds a public lobby with room in it. All of them full? Then you get a new
+  one, and the next players come to you.
 - Single player: leave the lobby and play alone.
 - Skin colour: any colour (a colour square plus a hue bar, and quick picks). Only your fur
   changes; your face and belly stay the same. It is saved for next time.
@@ -721,6 +722,39 @@ NAMES (update)
 
 UPDATES (new)
   - The game looks for a newer version by itself when it opens, and loads it before you start.
-  - If an update comes out while you play, you get a message, and the menu has a green "Update now" button. You choose when.
+  - If an update comes out while you play, you get one message, and the menu has a green "Update now" button. You choose when.
   - Nobody has to install the app again for an update.
-  - For whoever puts a new version on the website: upload index.html and version.json together. The build number in both must be the same.
+  - For whoever puts a new version on the website: upload index.html first, and version.json 11 minutes later (GitHub can hand out
+    old copies for 10 minutes). The build number in both must be the same.
+  - Settings shows your version and if it's the newest.
+
+THE BIG UPDATE, December 26 (newest: where it says something else above, this is right)
+  - Basement: behind the second door there is a maze, a new one every game and the same one for everybody in a lobby. The
+    locked door that gives you your Keys is at its end. Be the Neighbor has no maze.
+  - The window of the room with the basement key is boarded up until that room's door is unlocked. The key can't be taken
+    before that either.
+  - Throwing something at the Neighbor stuns him (once a minute). He can repair windows (one every 30 s), and pick things up
+    and throw them at you (every 20 s): that slows you down for a moment.
+  - Be the Neighbor: no camping, you have to be close to catch someone, X = bear trap (every 45 s), grip = pick up and throw,
+    trigger at a broken window = repair it. Keys go back to their place when the one who had them is caught. When the
+    basement opens everybody has 1 minute to get inside, then the Keys are given. Caught in that minute = you watch.
+    Private games work too, but give no Keys and don't count for the leaderboard.
+  - Leaderboard in your house and in the menu: wins, Keys, kills. There is no server: every game remembers who it has met and
+    passes that on, so it fills up as people play, and someone who changes the game's files could cheat on it. Owners and
+    moderators are not on it, and can take someone off (menu > Leaderboard > X, twice).
+  - Colours: red, green and blue from 0 to 9 each. Everybody's old colour is gone.
+  - Shop: higher prices, sorted, with a Mine page. The Early Access badge is free for everybody.
+  - Menu: three groups (play, people, you). Friends page: appear offline to your friends. New FPS
+    counter.
+  - Mod menu: a Party page. Titles: Owner in rainbow, Co-Owner in gold.
+  - Players are a bit smaller (RIG.scale 0.84, STAND_EYE 0.64); everything they wear is fitted to that by itself.
+  - Blood and ragdolls (Settings, off at first): bodies roll and slide, blood lands on walls and floors and dries.
+  - Speed: the Neighbor finds his way about 20 times faster (that was the biggest hiccup), his animations skip what never
+    moves, nothing outside is drawn while you are in the basement, and players send less than half as much.
+  - Multiplayer: two players whose internet can't reach each other now see and hear each other through a third player in
+    the server (meshTransport in index.html). Exactly 8 fit in a public server; whoever is too many gets another or a new
+    server. Two groups in one server that never found each other come together by themselves.
+  - Voice repairs itself: a voice that didn't arrive is asked for again, a microphone that stopped is opened again, and
+    sound starts again after the headset was off. Two players alone whose internet can't reach each other still can't
+    play together (that would need a paid relay server).
+  - FPS counter: only the numbers, no background.
