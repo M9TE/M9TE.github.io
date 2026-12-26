@@ -90,22 +90,39 @@
 </style>
 <script>
 /* Updates: version.json on the website says which version is the newest. When the page opens and there's a newer one, it is
-   loaded at once (past the browser's saved copy), before you're in the game. While you play it only tells you, and the menu
-   gets an "Update now" button. It never loads itself again for the same version twice, so it can't go round in circles. */
-window.UPD = { build: 20261226030645, next: 0, found: false, done: false, leaving: false, play: false, at: 0, busy: null, tell: null,
+   loaded at once, before you're in the game. While you play it only tells you, and the menu gets an "Update now" button.
+   GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
+   address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
+   It tries this by itself twice per version at the most, so it can't go round in circles. */
+window.UPD = { build: 20261226033254, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+  home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
     if (!/^https?:$/.test(location.protocol)) return; this.at = Date.now();
     const r = await fetch('version.json?t=' + this.at, { cache: 'no-store' }); if (!r.ok) return;
-    const n = +(await r.json()).build; if (!(n > this.build) || !(n > this.next)) return; this.found = true; this.say('New update! Loading it...');
-    const page = await (await fetch(location.pathname + location.search, { cache: 'reload' })).text();   // (this also replaces the saved copy)
-    if (page.includes('window.UPD = { build: ' + n + ',')) { this.next = n; this.tell?.(); }   // the website can need a moment until every file is the new one
+    const n = +(await r.json()).build; if (!(n > 0)) return; this.okAt = Date.now();
+    if (n <= this.build || n <= this.next) return; this.found = true; this.say('New update! Loading it...');
+    if (await this.fetchPage(n)) { this.next = n; this.tell?.(); }   // (not everywhere on the website yet: it looks again in a few minutes)
+  },
+  async fetchPage(n) {
+    const has = t => t.includes('window.UPD = { build: ' + n + ',');
+    try {   // a copy this headset downloaded before is as good (but not if opening it already went wrong)
+      const old = localStorage.getItem('hnupd_page') || ''; if (old.startsWith(this.home) && old.includes('v=' + n + '-') && !this.tries(n) && has(await (await fetch(old, { cache: 'force-cache' })).text())) { this.url = old; this.got = Date.now(); return true; }
+    } catch (_) {}
+    const u = this.home + (this.home.includes('?') ? '&' : '?') + 'v=' + n + '-' + Date.now() % 1e7, page = await (await fetch(u, { cache: 'reload' })).text();
+    if (!has(page)) return false; this.url = u; this.got = Date.now(); try { localStorage.setItem('hnupd_page', u); } catch (_) {} return true;
   },
   say(t) { const e = document.getElementById('vrMsg'); if (e && !this.play) e.textContent = t; },
-  mark() { const n = String(this.next); try { if (sessionStorage.getItem('hngt_upd') === n) return false; sessionStorage.setItem('hngt_upd', n); return sessionStorage.getItem('hngt_upd') === n; } catch (_) { return false; } },
-  go() { this.mark(); this.leaving = true; location.reload(); },
+  tries(n = this.next) { try { const [v, k] = (sessionStorage.getItem('hngt_upd') || '').split(':'); return +v === n ? +(k || 1) : 0; } catch (_) { return 9; } },   // how often this version was tried already
+  mark() { const t = this.next + ':' + (this.tries() + 1); try { sessionStorage.setItem('hngt_upd', t); return sessionStorage.getItem('hngt_upd') === t; } catch (_) { return false; } },
+  async ready() { try { return Date.now() - this.got < 60000 || await this.fetchPage(this.next); } catch (_) { return false; } },
+  go() { this.mark(); this.leaving = true; location.replace(this.url + location.hash); },
 };
-UPD.first = UPD.check().then(n => { if (n && !UPD.play && UPD.mark()) { UPD.leaving = true; location.reload(); } else if (UPD.found) UPD.say(''); UPD.done = true; });
+try {   // did we just come from an update, and is this really the new version?
+  const v = +(sessionStorage.getItem('hngt_upd') || '').split(':')[0]; if (v && v <= UPD.build) { sessionStorage.removeItem('hngt_upd'); UPD.fresh = v === UPD.build; } else if (v) UPD.failed = v;
+} catch (_) {}
+if (location.pathname + location.search !== UPD.home) history.replaceState(null, '', UPD.home + location.hash);
+UPD.first = UPD.check().then(n => { if (n && !UPD.play && UPD.tries() < 2 && UPD.mark()) { UPD.leaving = true; location.replace(UPD.url + location.hash); } else if (UPD.found) UPD.say(''); UPD.done = true; });
 </script>
 <script>
 // Reads a "move" save (see "Move to the app" below); null if it isn't a proper one.
@@ -6658,18 +6675,26 @@ navigator.xr?.addEventListener?.('sessiongranted', appStart);
 if (new URLSearchParams(location.search).has('app')) setTimeout(appStart, 0);   // (once the whole script has run)
 $('vrBtn').addEventListener('click',playGame);
 $('playBtn').addEventListener('click',playGame);
-// An update while you play: a message now and then, and a button in the menu. You choose when.
-let updTold = -1e9;
+// An update while you play: one message (never again for the same version), and a button in the menu. You choose when.
+let updTold = 0;
 function updTell() {
-  if (!UPD.next || !gameStarted || performance.now() - updTold < 600000) return; updTold = performance.now();
-  mpNotice('New update! Open the menu and press "Update now".'); if (VMENU.open && VMENU.page === 'main') vmDraw();
+  if (!UPD.next || !gameStarted || updTold === UPD.next) return;
+  if (UPD.next === UPD.failed && performance.now() < 900000) return;   // you just updated and still got the old copy: don't ask again right away
+  updTold = UPD.next; mpNotice('New update! Open the menu and press "Update now".'); if (VMENU.open && VMENU.page === 'main') vmDraw();
 }
 UPD.tell = updTell;
-function updNow() { VMENU.note = 'Loading the new version...'; vmDraw(); try { mpLeave(); } catch (_) {} setTimeout(() => UPD.go(), 150); }
+async function updNow() {
+  if (updNow.busy) return; updNow.busy = true; VMENU.note = 'Loading the new version...'; vmDraw();
+  if (!await UPD.ready()) { updNow.busy = false; UPD.next = 0; VMENU.note = 'The update is not ready yet. Try again in a few minutes.'; vmDraw(); return; }   // (you stay in your lobby)
+  try { mpLeave(); } catch (_) {} setTimeout(() => UPD.go(), 150);
+}
 function updHeard(b) { if (Number.isSafeInteger(b) && b > UPD.build && !UPD.next && Date.now() - UPD.at > 30000) UPD.check(); }   // somebody here has a newer game: is there one for me?
 setInterval(() => { if (Date.now() - UPD.at > 180000) UPD.check(); updTell(); }, 5000);
-{ let was = null; try { was = sessionStorage.getItem('hngt_upd'); if (was === String(UPD.build)) sessionStorage.removeItem('hngt_upd'); } catch (_) {}
-  if (was === String(UPD.build)) { UPD.fresh = true; const t = setInterval(() => { if (gameStarted && worldReady) { clearInterval(t); setTimeout(() => mpNotice('Updated! You have the newest version.'), 6000); } }, 500); } }
+if (UPD.fresh) {
+  const t = setInterval(() => { if (gameStarted && worldReady) { clearInterval(t); setTimeout(() => mpNotice('Updated! You have the newest version.'), 6000); } }, 500);
+  setTimeout(() => fetch(UPD.home, { cache: 'reload' }).catch(() => {}), 9000);   // so the next start is the new one too
+}
+const updVersion = () => { const b = String(UPD.build); return `Version ${b.slice(4, 6)}.${b.slice(6, 8)}.${b.slice(8, 12)}` + (UPD.next ? ' - there is a newer one' : UPD.okAt ? ' - the newest' : ''); };
 // Tests: choose single player or multiplayer before startGame().
 function pickMode(m) { playMode = m; if (m === 'single') mpLeave(); }
 // Check up front so an itch.io frame that blocks VR shows the new-tab button right away.
@@ -7944,7 +7969,7 @@ function vmDraw() {
     opt(5, `Name tags: ${SET.tags ? 'ON' : 'OFF'}`, SET.tags ? ON : OFF, () => { SET.tags = !SET.tags; });
     opt(6, `Sun shadows: ${SET.shadow ? 'ON' : 'OFF'}`, SET.shadow ? ON : OFF, () => { SET.shadow = !SET.shadow; }, 'Turn them off if your headset is slow.');
     opt(7, `Show FPS: ${SET.fps ? 'ON' : 'OFF'}`, SET.fps ? ON : OFF, () => { SET.fps = !SET.fps; });
-    sub(VMENU.note || 'Saved on this headset.', 818, UI_PENCIL);
+    sub(VMENU.note || updVersion(), 818, UI_PENCIL);
     vmButton(362, 856, 300, 84, 'More', () => { VMENU.setPage = 1; VMENU.note = ''; vmDraw(); }, { col: '#22837a' });
     vmButton(62, 856, 280, 84, 'Reset all', () => { Object.assign(SET, SET_START); setSave(); VMENU.note = 'Everything is back to how it was.'; vmDraw(); }, { col: UI_RED });
     vmButton(682, 856, 280, 84, 'Back', () => { VMENU.page = 'main'; VMENU.note = ''; vmDraw(); });
