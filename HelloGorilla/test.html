@@ -94,7 +94,7 @@
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261227071018, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261227073133, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -7181,12 +7181,13 @@ if (new URLSearchParams(location.search).has('app')) setTimeout(appStart, 0);   
 $('vrBtn').addEventListener('click',playGame);
 $('playBtn').addEventListener('click',playGame);
 // An update while you play: a message on your screen that comes back every minute until you have it, and a button in the menu.
-let updTold = 0, updAgain = 0;
+// (Not on test.html: the v4 APK opens that page and stays quiet, as the owner asked. It gets updates when it's opened, and the button.)
+let updTold = 0, updAgain = 0; const UPD_QUIET = /\/test\.html$/.test(location.pathname);
 function updTell() {
   const now = performance.now(), again = updTold === UPD.next;
   if (!UPD.next || !gameStarted || UPD.leaving || again && (now < updAgain || VMENU.open || mpNoticeSprite?.visible)) return;
   if (UPD.next === UPD.failed && performance.now() < 900000) return;   // you just updated and still got the old copy: don't ask again right away
-  updTold = UPD.next; updAgain = now + 60000; mpNotice('New update! Menu > "Update now", or reinstall from itch.io.'); mpNoticeUntil = now + 10000; if (VMENU.open && VMENU.page === 'main') vmDraw();
+  updTold = UPD.next; updAgain = now + 60000; if (!UPD_QUIET) mpNotice('New update! Menu > "Update now", or reinstall from itch.io.'), mpNoticeUntil = now + 10000; if (VMENU.open && VMENU.page === 'main') vmDraw();
 }
 UPD.tell = updTell;
 async function updNow() {
