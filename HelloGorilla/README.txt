@@ -452,6 +452,10 @@ Cosmetics (Y menu > Cosmetics)
   https://sketchfab.com/3d-models/gorilla-tag-admin-badge-and-stick-8d7fd49024e446c2b535985d4826d46e
   "Hello Neighbor Car" by v4868684 (the car that speeds down the road)
   https://sketchfab.com/3d-models/hello-neighbor-car-550212f90e464ad6a7cf6c5ad2d29ac8
+  "Peanut Butter" by KKarlie (the peanut butter jar; its lid has fewer points here)
+  https://sketchfab.com/3d-models/peanut-butter-c76c5972b4ff4517ab03539cfadef99c
+- Sounds of the flooded basement: the water, the valve, the fish's motor and its jaws are real recordings from
+  Meta's Oculus Audio Pack (CC BY 4.0), cut and looped; the splash is a free recording (CC0).
 
 Your username and player ID
 - Before you can play you have to create a username (3 to 16 letters, numbers, spaces or _).
@@ -758,3 +762,19 @@ THE BIG UPDATE, December 26 (newest: where it says something else above, this is
     sound starts again after the headset was off. Two players alone whose internet can't reach each other still can't
     play together (that would need a paid relay server).
   - FPS counter: only the numbers, no background.
+
+UPDATE 1.2.1, December 27 (newest: where it says something else above, this is right)
+  - Basement: knee-deep water (WET in index.html) and a fish that catches whoever it touches. Turning the valve in the maze
+    lets the water out, stops the fish and unlocks the exit. Before that the door says "Door is trapped by the water!".
+  - Be the Neighbor: 3 lives each round, then you watch; they don't count once the basement is open. Stunned 3 times: he
+    loses one ability for that round and is slower. Your house shows your chance to be the Neighbor.
+  - Keys and the magnet go back 6 seconds after they were dropped. The magnet can't fall through the window and only picks
+    up the lockpick there.
+  - Cars kill you. Ragdolls are on at first and have their own setting, apart from blood.
+  - Player of the Day next to the shop (a player at most once a week), titles for the top 3, players online above the door,
+    the Discord link.
+  - Reports need at least 10 letters. 100 Keys for the reporter when the player gets punished.
+  - Mod menu: ghost mode, own player limit for private servers, stop the round, choose the next Neighbor.
+  - Camera: films in the background (a worker), costs nothing while nobody looks through it. Render scale from 30%.
+  - Cosmetics: every one was fitted again (COS_PUT); the models are the same. New: peanut butter.
+  - Update message: comes back on the screen every minute until you have the update.

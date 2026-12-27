@@ -94,7 +94,7 @@
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261227052156, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261227071018, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -2179,6 +2179,9 @@ const inBasementBounds = p => p.x > BAS.x - 9 && p.x < BAS.x + 24 && p.y > BAS.y
    is where it always was. Its walls, floor and ceiling use the basement's own wallpapers and wood. */
 const MAZE = { seed: 1 + Math.floor(Math.random() * 999998), built: -1, n: 8, C: 2.4, H: 2.9, T: 0.2, g: null, cols: [], off: new THREE.Vector3(), said: 0 };
 const mazeNew = () => { MAZE.seed = 1 + Math.floor(Math.random() * 999998); };
+// The maze belongs to the game that has been going on longest, like the rest of the house ('ds'). Whoever just came in first
+// hears which one that is: only then (or when nobody says anything for 6 seconds) do they say theirs, even as the new host.
+const mazeSays = () => MP.mazeTold === MP.transport || !MP.peers.size || performance.now() - (MP.mazeWait?.of === MP.transport ? MP.mazeWait : MP.mazeWait = { of: MP.transport, at: performance.now() }).at > 6000;
 const mazeSeed = n => { if (Number.isInteger(n) && n > 0 && n < 1e6) MAZE.seed = n; };
 function mazePlan(seed) {   // a cell is row * n + column; you come in from the west
   const n = MAZE.n, R = seeded(seed * 7919), open = new Uint8Array(n * n), row = 1 + Math.floor(R() * (n - 2)), start = row * n;   // open: 1 = to the east, 2 = to the south
@@ -7177,12 +7180,13 @@ navigator.xr?.addEventListener?.('sessiongranted', appStart);
 if (new URLSearchParams(location.search).has('app')) setTimeout(appStart, 0);   // (once the whole script has run)
 $('vrBtn').addEventListener('click',playGame);
 $('playBtn').addEventListener('click',playGame);
-// An update while you play: one message (never again for the same version), and a button in the menu. You choose when.
-let updTold = 0;
+// An update while you play: a message on your screen that comes back every minute until you have it, and a button in the menu.
+let updTold = 0, updAgain = 0;
 function updTell() {
-  if (!UPD.next || !gameStarted || updTold === UPD.next) return;
+  const now = performance.now(), again = updTold === UPD.next;
+  if (!UPD.next || !gameStarted || UPD.leaving || again && (now < updAgain || VMENU.open || mpNoticeSprite?.visible)) return;
   if (UPD.next === UPD.failed && performance.now() < 900000) return;   // you just updated and still got the old copy: don't ask again right away
-  updTold = UPD.next; mpNotice('New update! Open the menu and press "Update now".'); if (VMENU.open && VMENU.page === 'main') vmDraw();
+  updTold = UPD.next; updAgain = now + 60000; mpNotice('New update! Menu > "Update now", or reinstall from itch.io.'); mpNoticeUntil = now + 10000; if (VMENU.open && VMENU.page === 'main') vmDraw();
 }
 UPD.tell = updTell;
 async function updNow() {
@@ -8331,6 +8335,33 @@ async function socJoinFriend(pid) {
    nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'up-121', date: 'Dec 27', title: 'Update 1.2.1', lines: [
+    'The basement is flooded, and a fish hunts you! Find the valve to let the water out.',
+    'Player of the Day: next to the shop.',
+    'Your house shows how many players are online.',
+    'Titles for the top 3 on the leaderboard.',
+    'New: peanut butter! All cosmetics fit better.',
+    'Cars are deadly, and ragdolls are on (you can turn them off in Settings).',
+    'Dropped keys come back after 6 seconds.',
+    'Faster camera. Render scale down to 30%.',
+  ] },
+  { id: 'bn-121', date: 'Dec 27', title: 'Be the Neighbor: 3 lives', lines: [
+    'You have 3 lives every round. None left? Then you watch the others.',
+    'Once the basement is open, lives do not count any more.',
+    'Stun the Neighbor 3 times: he loses one of his abilities and gets slower.',
+    'Your house shows your chance to be the Neighbor next round.',
+    'Neighbor: you can see what you are holding now.',
+    'Neighbor: throwing only has a cooldown when you hit somebody.',
+  ] },
+  { id: 'discord-121', date: 'Dec 27', title: 'Join our Discord!', text: 'discord.gg/YNFngFecVB: sneak peeks and announcements. The link is in your house too.' },
+  { id: 'report-121', date: 'Dec 27', title: 'Better reports', text: 'Write what happened when you report someone. If they get punished, you get 100 Keys.' },
+  { id: 'staff-121', staff: true, date: 'Dec 27', title: 'New in the mod menu', lines: [
+    'Ghost mode (page Me): nobody can see or hear you, and full servers let you in.',
+    'Your own player limit when you make a private server.',
+    'Neighbor page: stop the round, choose who is the Neighbor next, lives and more.',
+    'The server list shows which servers are Be the Neighbor.',
+    'Every report says what happened.',
+  ] },
   { id: 'big-dec26', date: 'Dec 26', title: 'The big update', lines: [
     'The basement has a maze now, and it is different every game.',
     'There is a leaderboard in your house: wins, Keys and kills.',
@@ -8360,7 +8391,6 @@ const UPDATES = [
   { id: 'act3-date', pin: 'act3', date: 'Dec 24', title: 'Act 3: December 28!', text: 'The new house comes out on December 28. Are you ready to explore it?' },
   { id: 'act3-info', date: 'Dec 24', title: 'What is in Act 3?', text: "A much bigger house with a train you can ride! If we need more time, we'll tell you here." },
   { id: 'badge-back', date: 'Dec 26', title: 'Early Access badge', text: 'It is back! Everybody can get it for free: open the shop in your house, then Pins.' },
-  { id: 'discord-soon', date: 'Dec 24', title: 'Discord coming soon', text: 'Hello Gorilla is getting its own Discord. We will tell you right here when you can join!' },
   { id: 'camera-v1', date: 'Dec 23', title: 'The camera', lines: [
     'You have your own camera now! Open the menu, then Camera.',
     'Film videos with sound and take photos. A 5 second timer gives you time to get ready.',
@@ -10312,7 +10342,7 @@ const _mpHead = new THREE.Vector3(), _mpFeet = new THREE.Vector3();
    when one of them changes, and otherwise every second and a half (so someone who missed it still gets it). And as long as
    you hold still nothing new has to be told, so then it's a few times a second. */
 const PSEND = { slow: '', slowAt: -1e9, last: null };
-const poseSlow = () => ({ n: MP.me.name, id: PROFILE.pid, pv: MP.isPublic === false ? 1 : MP.isPublic ? 0 : undefined, c: MP.me.color, cs: cosString(cosMine()), tt: titleSay(), rp: Object.keys(SOCIAL.gotreps).length || undefined, vr: renderer.xr.isPresenting ? 1 : 0, mz: MAZE.seed || undefined, mc: voiceMine(), vo: WET.open === MAZE.seed && !BN.on ? WET.t : undefined });
+const poseSlow = () => ({ n: MP.me.name, id: PROFILE.pid, pv: MP.isPublic === false ? 1 : MP.isPublic ? 0 : undefined, c: MP.me.color, cs: cosString(cosMine()), tt: titleSay(), rp: Object.keys(SOCIAL.gotreps).length || undefined, vr: renderer.xr.isPresenting ? 1 : 0, mz: mazeSays() && MAZE.seed || undefined, mc: voiceMine(), vo: mazeSays() && WET.open === MAZE.seed && !BN.on ? WET.t : undefined });
 const POSE_SLOW = ['n', 'id', 'pv', 'c', 'cs', 'tt', 'rp', 'vr', 'mz', 'mc', 'vo'];
 function poseSame(a, b) {   // nothing you could see has moved
   if (!a || a.hid !== b.hid || a.bn !== b.bn || a.bs !== b.bs || a.bo !== b.bo || a.ud !== b.ud || a.hb !== b.hb || a.nb !== b.nb || a.hl.length !== b.hl.length || a.hl.some((v, i) => v !== b.hl[i])) return false;
@@ -10349,7 +10379,7 @@ function mpSendSnapshot(to) {
   const en = activeEnemy;
   const g = mpDoorGroups();
   const ks = KEY.state === 'used' ? 2 : KEY.state === 'held' ? 1 : KEY.state === 'peer' ? 3 : 0;
-  mpSend({ t: 'ds', age: Math.round(performance.now() - (MP.worldAt || 0)), en: en ? { p: en.position.toArray().map(r2), gy: r2(en.userData.groundY || 0), ry: r2(en.rotation.y), st: enemyBrain.state } : null, o: g.map(gr => doors.some(d => d.group === gr && d.target > 0.5) ? 1 : 0), fm: fredbearMode ? 1 : 0,
+  mpSend({ t: 'ds', age: Math.round(performance.now() - (MP.worldAt || 0)), mz: MAZE.seed || undefined, vo: WET.open === MAZE.seed && !BN.on ? WET.t : undefined, en: en ? { p: en.position.toArray().map(r2), gy: r2(en.userData.groundY || 0), ry: r2(en.rotation.y), st: enemyBrain.state } : null, o: g.map(gr => doors.some(d => d.group === gr && d.target > 0.5) ? 1 : 0), fm: fredbearMode ? 1 : 0,
            mv: throwables.map((t, i) => t.held < 0 && !t.peer && !t.used && !t.hidden && !(t.stuck >= 0) && t.obj.position.distanceTo(t.home) > 0.3 && !(t.drawer >= 0) ? [i, ...t.obj.position.toArray(), ...t.obj.quaternion.toArray()].map(v => +v.toFixed(3)) : null).filter(Boolean).slice(0, 80),
            dr: drawers.map(d => d.target), gl: glassPanes.map((g, i) => g.broken ? i : -1).filter(i => i >= 0), tv: TV.on ? 1 : 0, pz: [PZ.trunkOpen ? 1 : 0, PZ.pickOpen ? 1 : 0, PZ.kidOpen ? 1 : 0], tr: TRAPS.list.filter(t => !t.sprung).map(t => [t.id, ...t.pos.toArray().map(v => +v.toFixed(3))]), ks, kh: KEY.state === 'held' ? handSide(KEY.hand) : KEY.peerHand, kp: KEY.state === 'peer' ? KEY.peer : null, kd: KEY.state === 'home' && KEY.obj.position.distanceTo(KEY.home) > 0.2 ? KEY.obj.position.toArray().map(r2) : undefined }, to);
 }
@@ -10382,7 +10412,9 @@ function mpOnMessage(m, from) {
     case 'e': if (!MP.isHost() && Array.isArray(m.p) && m.p.length === 3 && [...m.p, m.gy, m.ry].every(Number.isFinite)) MP.enemyNet = { ...m, at: performance.now() }; break;
     case 'd': { const g = mpDoorGroups()[m.g]; if (g !== undefined) setDoorGroup(g, !!m.o, true); break; }
     case 'ds': {
+      if (m.mz) MP.mazeTold = MP.transport;
       if (Number.isFinite(m.age)) { const mine = performance.now() - (MP.worldAt || 0); if (m.age <= mine) break; MP.worldAt = performance.now() - m.age; }   // (a newer game than ours: ours counts)
+      if (m.mz) { mazeSeed(m.mz); if (Number.isFinite(m.vo)) wetOpen(m.mz, m.vo); }
       for (const gi of m.gl || []) breakGlass(gi, true, true);
       if (Array.isArray(m.mv)) for (const a of m.mv) { const t = Array.isArray(a) && a.length === 8 && a.every(Number.isFinite) && throwables[a[0]]; if (t && t.held < 0 && !t.peer) { t.obj.position.set(a[1], a[2], a[3]); t.obj.quaternion.set(a[4], a[5], a[6], a[7]).normalize(); t.v.set(0, 0, 0); t.resting = true; t.drawer = -1; } }
       if (m.tv != null) tvSetOn(!!m.tv, true);
