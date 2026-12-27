@@ -94,7 +94,7 @@
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261227071018, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261227084530, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -7023,6 +7023,7 @@ const ROLES = {   // player ID -> role (owner / mod): a badge on their name tag,
   'HN-DRC9-U9ZX': 'mod',     // nate
   'HN-VFX3-CBFG': 'coowner',   // Co-Owner: everything a moderator can do, with a gold title
   'HN-3XTM-L3BJ': 'mod',
+  'HN-6KAZ-3WLF': 'mod',
 };
 // Staff keys: each staff member has a secret key (typed in once on the game page). The game checks it with these public
 // halves, so copying someone's player ID isn't enough to get their badge, ban people or read reports.
@@ -7031,6 +7032,7 @@ const STAFF_PUB = {
   'HN-DRC9-U9ZX': { x: 'kkoI-8GYbOMCSk7mYWmEC005ZCv5aOpS4G9rwBXntPY', y: 'BixZWUj-mSiHSzvMoTCQAYb8TB04HE_iSliRa1B5JDU' },   // nate
   'HN-VFX3-CBFG': { x: 'oFZBr9xjwbt3N1o-J2XVJOA7fdSLCzpG_463szcyfwU', y: 'ceNCKRBVpIHQErZrR77tDu2rFUk6s59qPVsh40M9RoY', code: true },   // moderator (a 20-digit code)
   'HN-3XTM-L3BJ': { x: '7IXNU0ItdLs1txTvWCNztL7R4tS4Z8gADpTPCCjAygg', y: 'UQVOCBDUxbh96gxutAAd536vwwwaFfB8VRGCrcWi_cc', code: true },   // moderator (a 20-digit code)
+  'HN-6KAZ-3WLF': { x: '6SqhWm2qveRdUk_d_rF7zNaBGdGo2bWGh37Q8m_gG1Y', y: 'CQ9QbAg8BzoBT3eL3zxtFDeNnlai6xdwNw2oytG1FJY', code: true },   // moderator (a 20-digit code)
   'HN-XJQZ-XUQV': { x: '5V36FG__idXt2MgRPD2GfjS0hBiVeHs-F-hFIBO0Kds', y: 'FIbof_Yi6Ss5v9F2YJX1b0arj5a8rNpVbzEhpahYtHA', code: true }   // M9TE in the app (its key is a 20-digit code)
 };
 const REPORT_BAN_AT = 10;   // this many DIFFERENT players report someone -> they're banned from multiplayer (change it here)
@@ -7181,12 +7183,13 @@ if (new URLSearchParams(location.search).has('app')) setTimeout(appStart, 0);   
 $('vrBtn').addEventListener('click',playGame);
 $('playBtn').addEventListener('click',playGame);
 // An update while you play: a message on your screen that comes back every minute until you have it, and a button in the menu.
-let updTold = 0, updAgain = 0;
+// (Not on test.html: the v4 APK opens that page and stays quiet, as the owner asked. It gets updates when it's opened, and the button.)
+let updTold = 0, updAgain = 0; const UPD_QUIET = /\/test\.html$/.test(location.pathname);
 function updTell() {
   const now = performance.now(), again = updTold === UPD.next;
   if (!UPD.next || !gameStarted || UPD.leaving || again && (now < updAgain || VMENU.open || mpNoticeSprite?.visible)) return;
   if (UPD.next === UPD.failed && performance.now() < 900000) return;   // you just updated and still got the old copy: don't ask again right away
-  updTold = UPD.next; updAgain = now + 60000; mpNotice('New update! Menu > "Update now", or reinstall from itch.io.'); mpNoticeUntil = now + 10000; if (VMENU.open && VMENU.page === 'main') vmDraw();
+  updTold = UPD.next; updAgain = now + 60000; if (!UPD_QUIET) mpNotice('New update! Menu > "Update now", or reinstall from itch.io.'), mpNoticeUntil = now + 10000; if (VMENU.open && VMENU.page === 'main') vmDraw();
 }
 UPD.tell = updTell;
 async function updNow() {
