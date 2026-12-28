@@ -106,7 +106,7 @@
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261228084722, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261228185533, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -11028,10 +11028,12 @@ function shopUpdate(dt) {
    message is signed with their key, and passed on the same way. A row: [player ID, name, wins, kills, Keys, time]. */
 const LB = { rows: new Map(), gone: new Map(), dirty: new Set(), at: 0, saveAt: 0, ver: 0, tab: 2, page: 0, g: null, sig: '' };
 const LB_COLS = [[2, 'Wins', '#b8860b', 'Winner', '#ffcf3a'], [4, 'Keys', '#2e7d46', 'Richest', '#5fe07a'], [3, 'Kills', '#b3261e', 'Butcher', '#ff5a4a']], LB_KEEP = 45 * 86400000;
+const LB_BACK = { 'HN-3STG-F98B': 1798484088483 };   // put back on the board by the owner: being taken off before this moment doesn't count any more, and Keys given by staff are fine
+const lbOff = pid => { const x = LB.gone.get(pid); return !!x?.[2] && !(x[1] < LB_BACK[pid]); };
 const lbInt = (v, max) => Number.isFinite(+v) ? Math.min(max, Math.max(0, Math.floor(+v))) : 0;
 function lbAdd(r, mine = false) {
   if (!Array.isArray(r) || !/^HN-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(r[0]) || ROLES[r[0]] || !mine && r[0] === PROFILE.pid) return false;
-  const ts = lbInt(r[5], 1e14), was = LB.rows.get(r[0]); if (ts > Date.now() + 3600000 || ts < Date.now() - LB_KEEP || was && was[5] >= ts || LB.gone.get(r[0])?.[2] || !mine && (badPlayer(r[0]) || scoreFake(+r[2], +r[3], +r[4], was, ts))) return false;
+  const ts = lbInt(r[5], 1e14), was = LB.rows.get(r[0]); if (ts > Date.now() + 3600000 || ts < Date.now() - LB_KEEP || was && was[5] >= ts || lbOff(r[0]) || !mine && (badPlayer(r[0]) || scoreFake(+r[2], +r[3], LB_BACK[r[0]] && +r[4] <= 300000 ? 0 : +r[4], was, ts))) return false;
   const q = [r[0], cleanName(repStr(r[1], 16), r[0]), lbInt(r[2], 99999), lbInt(r[3], 999999), lbInt(r[4], 9999999), ts]; LB.rows.set(q[0], q); if (!was || q.some((v, i) => i < 5 && v !== was[i])) { LB.ver++; LB.dirty.add(q[0]); } return true;
 }
 function lbMine() { if (ROLES[PROFILE.pid] || !PROFILE.pid) return; const was = LB.rows.get(PROFILE.pid), now = [PROFILE.pid, MP.me.name, STATS.w, STATS.k, WALLET.n, Date.now()]; if (!was || [1, 2, 3, 4].some(i => was[i] !== now[i]) || now[5] - was[5] > 86400000) lbAdd(now, true); }
@@ -11039,7 +11041,7 @@ const lbTop = (col, n = 10) => [...LB.rows.values()].filter(r => r[col] > 0).sor
 function lbPack() { lbMine(); const ids = new Set([PROFILE.pid]); for (const [c] of LB_COLS) for (const r of lbTop(c, 12)) ids.add(r[0]); return { t: 'lb', r: [...ids].map(id => LB.rows.get(id)).filter(Boolean), x: [...LB.gone.values()].slice(-20), d: podPack() }; }
 async function lbGot(m) {
   if (Array.isArray(m.d)) for (const r of m.d.slice(0, 40)) podAdd(r);
-  if (Array.isArray(m.x)) for (const x of m.x.slice(0, 20)) if (Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1]) && !((LB.gone.get(x[0])?.[1] || 0) >= x[1]) && x[1] < Date.now() + 3600000 && await staffVerifyAny(`lbx|${x[0]}|${x[1]}|${x[2] ? 1 : 0}`, x[3])) { LB.gone.set(x[0], [x[0], x[1], x[2] ? 1 : 0, x[3]]); if (x[2]) LB.rows.delete(x[0]); LB.ver++; LB.dirty.add('x'); }
+  if (Array.isArray(m.x)) for (const x of m.x.slice(0, 20)) if (Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1]) && !((LB.gone.get(x[0])?.[1] || 0) >= x[1]) && x[1] < Date.now() + 3600000 && await staffVerifyAny(`lbx|${x[0]}|${x[1]}|${x[2] ? 1 : 0}`, x[3])) { LB.gone.set(x[0], [x[0], x[1], x[2] ? 1 : 0, x[3]]); if (lbOff(x[0])) LB.rows.delete(x[0]); LB.ver++; LB.dirty.add('x'); }
   if (Array.isArray(m.r)) for (const r of m.r.slice(0, 45)) lbAdd(r);
 }
 function lbDrop(pid) { let any = LB.rows.delete(pid); for (const [k, r] of POD.rows) if (r[0] === pid) { POD.rows.delete(k); any = true; } if (any) { LB.ver++; LB.sig = ''; POD.sig = '?'; } }   // (banned: off the boards)
@@ -11102,12 +11104,12 @@ function podLive(r) {   // their colour, clothes and name right now: from themse
 const dayNo = () => Math.floor(Date.now() / 86400000), podScore = r => r[3] * 100 + r[4] * 25 + r[5] * 0.1;
 function podAdd(r, mine = false) {
   if (!Array.isArray(r) || !/^HN-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(r[0]) || ROLES[r[0]] || !mine && r[0] === PROFILE.pid) return false;
-  const today = dayNo(), d = lbInt(r[2], 1e6), ts = lbInt(r[8], 1e14), key = d + '|' + r[0], was = POD.rows.get(key); if (d > today || d < today - 14 || ts > Date.now() + 3600000 || was && was[8] >= ts || LB.gone.get(r[0])?.[2] || !mine && (badPlayer(r[0]) || +r[3] > 90 || +r[4] > 600 || +r[5] > 110000)) return false;
+  const today = dayNo(), d = lbInt(r[2], 1e6), ts = lbInt(r[8], 1e14), key = d + '|' + r[0], was = POD.rows.get(key); if (d > today || d < today - 14 || ts > Date.now() + 3600000 || was && was[8] >= ts || lbOff(r[0]) || !mine && (badPlayer(r[0]) || +r[3] > 90 || +r[4] > 600 || +r[5] > 110000)) return false;
   const q = [r[0], cleanName(repStr(r[1], 16), r[0]), d, lbInt(r[3], 200), lbInt(r[4], 1000), lbInt(r[5], 150000), lbInt(r[6], 0xffffff), repStr(r[7], 700), ts]; if (podScore(q) <= 0) return false;
   POD.rows.set(key, q); POD.dirty.add(key); if (was && !mine && (was[6] !== q[6] || was[7] !== q[7]) && MP.isHost() && podBest()?.[0] === q[0]) LB.at = Math.min(LB.at, performance.now() + 400);   // (the player of the day changed clothes: pass it on at once)
   return true;
 }
-const podList = d => [...POD.rows.values()].filter(r => r[2] === d && !LB.gone.get(r[0])?.[2]).sort((a, b) => podScore(b) - podScore(a) || a[8] - b[8] || (a[0] < b[0] ? -1 : 1));
+const podList = d => [...POD.rows.values()].filter(r => r[2] === d && !lbOff(r[0])).sort((a, b) => podScore(b) - podScore(a) || a[8] - b[8] || (a[0] < b[0] ? -1 : 1));
 function podBest() {   // yesterday's best, without anybody who already stood here in the week before
   const today = dayNo(), when = new Map(); let best = null; for (let d = today - 14; d < today; d++) { best = podList(d).find(r => !(d - (when.get(r[0]) ?? -99) < POD_WEEK)) || null; if (best) when.set(best[0], d); } return best;
 }
