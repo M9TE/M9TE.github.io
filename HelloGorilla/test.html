@@ -96,7 +96,7 @@
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261228012815, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261228013417, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -8826,12 +8826,12 @@ function gunStep(dt) {
 const FPE = { rock: null, mi: -1, toys: null, twist: null, lava: null, hopAt: -9, cd: null };
 const fpMe = () => gameStarted && !BN.out && !cupboardHidden && !jumpscare.active && !BN.me;
 function fpThrow(from, r, up) { if (!fpMe() || elapsed < FPE.hopAt) return; const f = playerFeet(_fpB), dx = f.x - from.x, dz = f.z - from.z, d = Math.hypot(dx, dz) || 1; if (d > r || Math.abs(f.y - from.y) > r + 1.5) return; FPE.hopAt = elapsed + 1; launchPlayer(dx / d * 6, up, dz / d * 6); for (let i = 0; i < 2; i++) bnBuzz(i, 0.7, 160); }
-const meteorAt = i => { const R = seeded(i * 7919 + 13); return { x: (R() - 0.5) * 70, z: -2 + R() * 34, s: 0.9 + R() * 0.8, a: R() * 6.28 }; }, METEOR = { every: 0.9, fall: 1.5 };
+const meteorAt = i => { const R = seeded(i * 7919 + 13); return { x: (R() - 0.5) * 70, z: -2 + R() * 34, s: 0.9 + R() * 0.8, a: R() * 6.28 }; }, METEOR = { every: 0.4, fall: 1.7 };
 function meteorStep() {   // burning rocks out of the sky
   const on = fpOn('meteor'), E = FPE; if (!on) { if (E.rock) E.rock.visible = false; E.mi = -1; return; }
-  if (!E.rock) { const g = [WET_PAINT(new THREE.IcosahedronGeometry(1, 1), 0x2f2622, 0.3), WET_PAINT(new THREE.ConeGeometry(0.86, 5.5, 9, 1, true).translate(0, 3.1, 0), 0xff8a1f, 0.1), WET_PAINT(new THREE.ConeGeometry(0.52, 4, 9, 1, true).translate(0, 2.4, 0), 0xffd84a, 0.1)].map(q => { const k = q.index ? q.toNonIndexed() : q; k.deleteAttribute('uv'); return k; }); E.rock = new THREE.InstancedMesh(mergeGeometries(g), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 4); E.rock.instanceMatrix.setUsage(THREE.DynamicDrawUsage); E.rock.frustumCulled = false; scene.add(E.rock); }
+  if (!E.rock) { const g = [WET_PAINT(new THREE.IcosahedronGeometry(1, 1), 0x2f2622, 0.3), WET_PAINT(new THREE.ConeGeometry(0.86, 5.5, 9, 1, true).translate(0, 3.1, 0), 0xff8a1f, 0.1), WET_PAINT(new THREE.ConeGeometry(0.52, 4, 9, 1, true).translate(0, 2.4, 0), 0xffd84a, 0.1)].map(q => { const k = q.index ? q.toNonIndexed() : q; k.deleteAttribute('uv'); return k; }); E.rock = new THREE.InstancedMesh(mergeGeometries(g), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 7); E.rock.instanceMatrix.setUsage(THREE.DynamicDrawUsage); E.rock.frustumCulled = false; scene.add(E.rock); }
   const T = fpAge('meteor') - 1, i1 = Math.floor(T / METEOR.every); let n = 0; E.rock.visible = true;
-  for (let i = Math.max(0, i1 - 3); i <= i1; i++) { const m = meteorAt(i), k = (T - i * METEOR.every) / METEOR.fall; if (k < 0 || k >= 1) continue; const h = 62 * (1 - k); _fpA.set(m.x + Math.cos(m.a) * h * 0.45, YARD_Y + h, m.z + Math.sin(m.a) * h * 0.45); _fpQ.setFromUnitVectors(_fpB.set(0, 1, 0), _fpC.set(Math.cos(m.a) * 0.45, 1, Math.sin(m.a) * 0.45).normalize()); E.rock.setMatrixAt(n++, _fpM.compose(_fpA, _fpQ, _fpS.setScalar(m.s))); }
+  for (let i = Math.max(0, i1 - 6); i <= i1; i++) { const m = meteorAt(i), k = (T - i * METEOR.every) / METEOR.fall; if (k < 0 || k >= 1) continue; const h = 62 * (1 - k); _fpA.set(m.x + Math.cos(m.a) * h * 0.45, YARD_Y + h, m.z + Math.sin(m.a) * h * 0.45); _fpQ.setFromUnitVectors(_fpB.set(0, 1, 0), _fpC.set(Math.cos(m.a) * 0.45, 1, Math.sin(m.a) * 0.45).normalize()); E.rock.setMatrixAt(n++, _fpM.compose(_fpA, _fpQ, _fpS.setScalar(m.s))); }
   E.rock.count = n; E.rock.instanceMatrix.needsUpdate = true;
   const hit = Math.floor((T - METEOR.fall) / METEOR.every); if (E.mi < 0 && hit >= 0) E.mi = Math.max(0, hit); while (E.mi >= 0 && E.mi <= hit) { const m = meteorAt(E.mi++); if (hit - E.mi > 1) continue; const y = groundHeightAt(m.x, m.z, 40, 60) ?? YARD_Y; _fpA.set(m.x, y + 0.6, m.z); fpBlast(_fpA, '#4a3a30', 2.1); fpThrow(_fpA.set(m.x, y, m.z), 5, 9); }
 }
