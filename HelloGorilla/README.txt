@@ -808,3 +808,27 @@ FUN+, December 28 (mod menu, staff only)
     https://sketchfab.com/3d-models/desert-eagle-gun-1605b6c38826433fb3fe564e1d043199
   - Meteors (METEOR in index.html): the rock, its glowing cracks and the flames are painted for this game (meteor_rock.jpg,
     meteor_normal.jpg, meteor_map.png). All fire and smoke together is one thing to draw.
+
+UPDATE 1.3, December 28 (newest: where it says something else above, this is right)
+  - Hide and Seek (NEW): a switch when you make a private server (HSM, HS_TIME and the hs... functions in index.html). The Neighbor
+    (a player, somebody else every round) sleeps on the couch for 1 minute, then has 3 minutes to find everybody; 30 seconds
+    break. The property is closed: a tall fence and invisible walls up to 60 m. Every door is unlocked except the basement; no keys.
+    Caught = out until the next round. Stunning him lasts longer (6.5 seconds).
+  - Night (NIGHT, nightStep and ntSky in index.html) during those rounds: a sky with stars and a moon, moonlight with its shadows,
+    street lamps, lights in some of the other houses' windows. The break is by day.
+  - Ragdolls are always on, stay for 1 minute and just vanish. 3 seconds in grey where your head was when you die.
+  - Experimental gore (Settings, off at first): chunks, limbs that come off, more blood.
+  - Normal game: the Neighbor sometimes sneaks up without the chase music, closes doors behind him, and a car (or the gun) knocks
+    him over for 5 seconds. Once the basement is open and drained, at most 2 minutes are left.
+  - Be the Neighbor: he can carry ragdolls; better camping detection; the light fades to red once the basement is open.
+  - Player of the Day: one of three poses by chance (POD_POSES, POD_USE), with the colour and clothes of this moment.
+  - Friends: favourites, a filter, and who sees you online (everybody, only favourites, nobody). Outfits save your colour.
+  - Mod menu: Neighbor Traffic, car crash into the house, T-pose only, big gorilla, better ragdoll rain, announcements for your own
+    server and announcement types, reset a name, more labels in the server list.
+  - Desert Eagle: people fall over as a ragdoll; recoil, slide, shells, bullet holes, windows break. The shot is a real recording of
+    a .45 pistol from the Free Firearm Sound Library (CC0).
+  - Anti-cheat: a changed game can't play online (its code is compared with the published one), players check each other, impossible
+    speed, arms, scores and far-away actions are caught, bans of 7 or 14 days, also for the same internet connection (everybody
+    in one home shares that one!). There is no server, so somebody who rewrites the whole game can still play alone.
+  - Longer list of names that aren't allowed. The Discord logo asks first. Loading screen, render scale at once, dirty toilet,
+    closets only open from the front.
