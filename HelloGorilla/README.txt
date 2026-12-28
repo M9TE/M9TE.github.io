@@ -806,3 +806,5 @@ FUN+, December 28 (mod menu, staff only)
     explodes (houseBoom), a pile of dirt lies there for 15 seconds, then it comes back in a cloud of dust, exactly as it was.
   - The gun is "Desert Eagle Gun" by attix84work, CC BY 4.0 (made smaller for the headset):
     https://sketchfab.com/3d-models/desert-eagle-gun-1605b6c38826433fb3fe564e1d043199
+  - Meteors (METEOR in index.html): the rock, its glowing cracks and the flames are painted for this game (meteor_rock.jpg,
+    meteor_normal.jpg, meteor_map.png). All fire and smoke together is one thing to draw.
