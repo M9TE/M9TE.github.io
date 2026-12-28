@@ -796,3 +796,13 @@ PATCH 1.2.2, December 28 (newest: where it says something else above, this is ri
   - Our Discord: a 3D logo on the lawn in front of your house. Point at it and press the trigger: it opens in the browser.
     The outline of the logo is from simple-icons (CC0).
   - Fredbear has no footstep sounds.
+
+FUN+, December 28 (mod menu, staff only)
+  - The page Fun+ (fpMenu in index.html): Desert Eagle, Giant dancer, Dance crew, Next dance, Blow up the house, Meteor shower,
+    Giant toys, Tornado, The floor is lava, Count down from 10 / 30, Fun+ off. Everybody in the same server sees it, also who
+    comes in later; it stops when the staff member leaves. Nothing of it kills you or costs a life.
+  - The dances (FPD) are made for this game: 12 of them, backflips too. The giant (FP_BIG) stands behind the house, about 140 m tall.
+  - Shot at: a player bursts into fire and smoke and is back in their house; the Neighbor is gone for 8 seconds; his house
+    explodes (houseBoom), a pile of dirt lies there for 15 seconds, then it comes back in a cloud of dust, exactly as it was.
+  - The gun is "Desert Eagle Gun" by attix84work, CC BY 4.0 (made smaller for the headset):
+    https://sketchfab.com/3d-models/desert-eagle-gun-1605b6c38826433fb3fe564e1d043199

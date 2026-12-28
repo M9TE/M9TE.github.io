@@ -96,7 +96,7 @@
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261228011203, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261228012815, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -536,11 +536,11 @@ function refreshDynamicColliders() {
 // Closest solid surface to p within maxDist. Fills `contact` (normal points from the surface to p).
 function closestSurface(p, maxDist) {
   contact.distance = Infinity;
-  if (worldCollider && worldCollider.bvh.closestPointToPoint(p, _closest, 0, maxDist)) {
+  if (worldCollider && !(HB.gone && hbIn(p, 1.1)) && worldCollider.bvh.closestPointToPoint(p, _closest, 0, maxDist)) {
     contact.distance = _closest.distance; contact.point.copy(_closest.point);
   }
   for (const d of doorColliders) {
-    if (BN.pass && bnOpen(d)) continue;
+    if (BN.pass && bnOpen(d) || HB.gone && d.house) continue;
     _tmpLocal.copy(p).applyMatrix4(d.inv);
     if (d.bvh.closestPointToPoint(_tmpLocal, _closest, 0, Math.min(maxDist, contact.distance)) && _closest.distance < contact.distance) {
       contact.distance = _closest.distance; contact.point.copy(_closest.point).applyMatrix4(d.object.matrixWorld);
@@ -2078,8 +2078,8 @@ function setDesktopCamera() {
 function setupVRControllers() {
   for(let i=0;i<2;i++) {
     const c=renderer.xr.getController(i); trackingSpace.add(c); controllers.push(c);
-    c.addEventListener('select',()=>{ if(VMENU.open){ vmClick(i); return; } if(BN.me) return; if(gameStarted && BN.home && shopClick(i)) return; if(BN.out) { if(gameStarted) bnWatch(); return; } if(flashTrigger(i)) return; if(gameStarted && discClick(i)) return; if(gameStarted && !(PZ.tools.magnet && PZ.tools.magnet.held===i)) interact(i); });
-    c.addEventListener('selectstart',()=>{ if(BN.me) { bnTrigger(i); return; } if(flashTrigger(i)) { FLASH.on = !FLASH.on; return; } if(!VMENU.open) magnetTrigger(i, true); });
+    c.addEventListener('select',()=>{ if(VMENU.open){ vmClick(i); return; } if(BN.me) return; if(gameStarted && BN.home && shopClick(i)) return; if(BN.out) { if(gameStarted) bnWatch(); return; } if(gunTrigger(i) || flashTrigger(i)) return; if(gameStarted && discClick(i)) return; if(gameStarted && !(PZ.tools.magnet && PZ.tools.magnet.held===i)) interact(i); });
+    c.addEventListener('selectstart',()=>{ if(BN.me) { bnTrigger(i); return; } if(gunTrigger(i)) { gunShoot(); return; } if(flashTrigger(i)) { FLASH.on = !FLASH.on; return; } if(!VMENU.open) magnetTrigger(i, true); });
     c.addEventListener('selectend',()=>{ magnetTrigger(i, false); });
     c.addEventListener('squeezestart',()=>{ if(gameStarted && !cupboardHidden && !camGrab(i) && !BN.out && (BN.me || !keyTryPickup(i))) grabThrowable(i); });
     c.addEventListener('squeezeend',()=>{ camLetGo(i); releaseThrowable(i); });
@@ -4310,11 +4310,11 @@ function updateJumpscare(dt) {
 }
 // Multiplayer: no catch animation. You are sent straight back to Nicky's house and the
 // Neighbor just walks on (he does not respawn), so the other players see nothing jump.
-const DIED = { car: ['A car hit you!', 'was hit by a car!'], fish: ['The fish got you!', 'was eaten by the fish!'] };
+const DIED = { car: ['A car hit you!', 'was hit by a car!'], fish: ['The fish got you!', 'was eaten by the fish!'], gun: ['You were blown up!', 'was blown up!'] };
 function multiCaught(by = null, vel = null) {   // by: what killed you (null: the Neighbor)
   const now = performance.now();
   if (now < mpCaughtUntil) return;
-  mpCaughtUntil = now + 2500; bloodMe(vel);
+  mpCaughtUntil = now + 2500; if (by !== 'gun') bloodMe(vel);
   if (KEY.state === 'held') keyHome(true); keysHome(); SLOW.until = -9;
   for (let h = 0; h < 2; h++) releaseThrowable(h, new THREE.Vector3());
   if (cupboardHidden) exitHide();
@@ -4325,7 +4325,7 @@ function multiCaught(by = null, vel = null) {   // by: what killed you (null: th
   Sfx.setChase(false); if (!by) Sfx.play('caught'); trapFree();
   if (renderer.xr.isPresenting) gorilla.pendingSpawn = mySpawn().clone();
   else { playerRig.position.copy(mySpawn()); gorilla.velocity.set(0, 0, 0); }
-  mpNotice(`${DIED[by]?.[0] || 'You were caught!'} ${bnLoseLife() ?? 'Back to your house.'}`);
+  mpNotice(`${DIED[by]?.[0] || 'You were caught!'} ${(by === 'gun' ? null : bnLoseLife()) ?? 'Back to your house.'}`);
   statusEl.textContent = 'You were caught and sent back home.';
 }
 function triggerCaught(by = null) {
@@ -5704,7 +5704,7 @@ function enemyClosesDoors(enemy, state = enemyBrain.state) {
 }
 // Noises bring him over to look: doors, drawers, things landing, breaking glass, loud slaps.
 function enemyHear(pos, radius, fromNet = false, alarm = false) {   // alarm: a bear trap; he hears it anywhere and comes running
-  if (!fromNet && !alarm && undetected() || ROOM.peace || BN.on) return;
+  if (!fromNet && !alarm && undetected() || ROOM.peace || BN.on || nbAway()) return;
   cloneHear(pos, radius);
   if (!fromNet && MP.isHost() && MP.joined && [...MOD.spawns.values()].some(x => x.owner !== 'me')) mpSend({ t: 'nz', p: [pos.x, pos.y, pos.z].map(v => +v.toFixed(2)), r: radius });   // somebody else's clones listen too
   if (!MP.isHost()) { if (MP.joined) mpSend({ t: 'nz', p: [pos.x, pos.y, pos.z].map(v => +v.toFixed(2)), r: radius, ...(alarm ? { a: 1 } : {}) }); return; }
@@ -5836,7 +5836,7 @@ const _leadP = new THREE.Vector3();
 const FRED_SPEED = 2.85;   // he walks, but he never stops
 const FRED_HOME = new THREE.Vector3(-1.5, 0, -2.5);
 function updateEnemy(dt) {
-  if (!activeEnemy || !nav.ready) return; if (ROOM.peace || BN.on) { activeEnemy.visible = false; return; }
+  if (!activeEnemy || !nav.ready) return; if (ROOM.peace || BN.on || nbAway()) { activeEnemy.visible = false; return; }
   if (fredbearMode) mixStep(enemyMixer, activeEnemy, dt);
   const enemy = activeEnemy;
   const feet = playerFeet();
@@ -6020,7 +6020,7 @@ function enemyEffects(enemy, speed) {
 }
 // Caught? Each player checks this for themselves (the enemy is shared).
 function localCatchCheck(enemy, state = enemyBrain.state, fred = fredbearMode) {
-  if (!gameStarted || jumpscare.active || undetected() || BN.me || (ROOM.peace || BN.on) && enemy === activeEnemy) return;
+  if (!gameStarted || jumpscare.active || undetected() || BN.me || (ROOM.peace || BN.on || nbAway()) && enemy === activeEnemy) return;
   // seen hiding: he opens the closet and pulls you out
   if (cupboardHidden) {
     if (!fred && state === 'pull' && hideState && Math.hypot(enemy.position.x - hideState.inside.x, enemy.position.z - hideState.inside.z) < 1.9) pulledOut();
@@ -6955,6 +6955,7 @@ function rigHandsLR() {
     const ht = throwables.find(t => t.held === i);
     if (ht?.fit) { gm = ht.fit.c; ti = ht === PZ.tools.magnet ? Math.max(ti, gm) : gm; }   // the fingers close as far as the thing lets them
     else if (ht || (KEY.state === 'held' && KEY.hand === i)) { ti = Math.max(ti, 0.75); gm = Math.max(gm, 0.75); }
+    if (gunOut() && gunHand() === i) { gm = Math.max(gm, 0.9); ti = Math.max(ti * 0.5 + 0.4, 0.4); }   // (round the gun)
     if (FLASH.mine?.visible && FLASH.hand === i && !ht) { gm = Math.max(gm, 0.85); ti = Math.max(ti, 0.55); }   // (round the flashlight)
     ti = Math.max(ti, 0.12); gm = Math.max(gm, 0.12);   // a relaxed hand is a little curled, not flat
     const c = _rigCurl[k], th = Math.min(ti, gm);
@@ -6990,7 +6991,7 @@ function animate(now, frame) {
   if(gameStarted) updatePrompts();
   else if (!jumpscare.active) Sfx.setChase(false);
   updateJumpscare(dt);
-  mpUpdate(dt); cheatStep(dt); flashStep(); dirUpdate(); voiceUpdate(); vmUpdate(); modUpdate(dt);
+  mpUpdate(dt); cheatStep(dt); fpStep(dt); flashStep(); dirUpdate(); voiceUpdate(); vmUpdate(); modUpdate(dt);
   Sfx.update();
   // Dream: louder the closer the Neighbor (or Fredbear) is to you; softer under the chase music.
   if (gameStarted && activeEnemy && !BN.me) {
@@ -7787,7 +7788,7 @@ async function staffVerify(pid, text, sig) {
 async function staffVerifyAny(text, sig) { for (const pid of Object.keys(STAFF_PUB)) if (await staffVerify(pid, text, sig)) return pid; return null; }
 STAFF.ready = (async () => { try { const d = localStorage.getItem('hngt_staffkey'); if (d) await staffSetKey(d); } catch (_) {} })();
 // in a lobby: staff send each player a signed "it's really me" (tied to this connection, so it can't be copied)
-async function staffProve(to) { await STAFF.ready; if (!STAFF.ok || !MP.joined) return; const ts = Date.now(); mpSend({ t: 'stf', ts, sig: await staffSign(`stf|${PROFILE.pid}|${MP.selfId}|${ts}`), ...(ghost() ? { id: PROFILE.pid } : {}) }, to); if (MOD.disBy === 'me') setTimeout(() => mpSend({ t: 'mm', k: 'dis', s: MOD.dis }, to), 600); if (MOD.invis) setTimeout(() => mpSend({ t: 'mm', k: 'invis', v: 1 }, to), 700); if (MOD.fxBy === 'me') setTimeout(() => mpSend({ t: 'mm', k: 'fx', s: MOD.fx }, to), 750); }
+async function staffProve(to) { await STAFF.ready; if (!STAFF.ok || !MP.joined) return; const ts = Date.now(); mpSend({ t: 'stf', ts, sig: await staffSign(`stf|${PROFILE.pid}|${MP.selfId}|${ts}`), ...(ghost() ? { id: PROFILE.pid } : {}) }, to); if (MOD.disBy === 'me') setTimeout(() => mpSend({ t: 'mm', k: 'dis', s: MOD.dis }, to), 600); if (MOD.invis) setTimeout(() => mpSend({ t: 'mm', k: 'invis', v: 1 }, to), 700); if (MOD.fxBy === 'me') setTimeout(() => mpSend({ t: 'mm', k: 'fx', s: MOD.fx }, to), 750); setTimeout(() => fpNewcomer(to), 800); }
 async function staffCheckPeer(p) {
   const m = p.stfMsg, who = p.pid || p.ghost && repStr(m?.id, 12); if (!m || !who) return; p.stfMsg = null;
   if (!STAFF_PUB[who] || typeof m.ts !== 'number' || Math.abs(Date.now() - m.ts) > 6 * 3600e3) return;
@@ -8068,7 +8069,7 @@ function flashStep() {
   const F = FLASH, D = DARK, dark = flashDark() && gameStarted; for (let i = 0; i < 3; i++) D.at[i].w = 0;
   if (!dark) { if (F.seen) { F.seen = false; F.on = false; if (F.mine) F.mine.visible = false; for (const p of MP.peers.values()) if (p.flash) p.flash.visible = false; } return; } F.seen = true;
   const beam = (k, pos, q, w = 1.5) => { _flV.set(0, 0, -1).applyQuaternion(q); Object.assign(D.dir[k], { x: _flV.x, y: _flV.y, z: _flV.z }); Object.assign(D.at[k], { x: pos.x + _flV.x * F.tip, y: pos.y + _flV.y * F.tip, z: pos.z + _flV.z * F.tip, w }); };
-  const inXR = renderer.xr.isPresenting; F.mine ||= flashModel(); const free = i => !throwables.some(t => t.held === i) && !(KEY.state === 'held' && KEY.hand === i);
+  const inXR = renderer.xr.isPresenting; F.mine ||= flashModel(); const free = i => !gunTrigger(i) && !throwables.some(t => t.held === i) && !(KEY.state === 'held' && KEY.hand === i);
   if (inXR) { const r = gorilla.hands.findIndex((h, i) => handSide(i) === 1), R = r < 0 ? 1 : r; F.hand = free(R) || !free(1 - R) ? R : 1 - R; }
   const h = gorilla.hands[F.hand], held = !BN.me && !BN.out && !cupboardHidden && (inXR ? h.present && !!h.grip : true);
   if (held) {
@@ -8564,7 +8565,337 @@ function modUpdate(dt) {
     if (c.t > 3.5) { scene.remove(c.pts); c.pts.geometry.dispose(); c.pts.material.dispose(); MOD.conf.splice(i, 1); }
   }
 }
-const MOD_PAGES = ['mod', 'fun2', 'dis', 'modpl', 'bnm', 'srv', 'room', 'keys', 'me', 'modsafe'];
+/* ---------- Fun+ (a page of the mod menu): things for a live event ----------
+   Only staff can switch them on, and only the players in that server see them. Nothing here is loaded, built or drawn until
+   somebody uses it. What's switched on is a small list with how long ago it started; everything that moves is worked out from
+   that time, so everybody sees the same without sending anything more. */
+const FP = { on: {}, by: null, rig: null, big: null, crew: [], shift: 0, blasts: [], hitAt: -9, nbAt: -9, gun: null, loading: null };
+const FP_KEYS = ['big', 'crew', 'meteor', 'items', 'twist', 'lava'];
+const fpOn = k => FP.on[k] !== undefined, fpAge = k => elapsed - FP.on[k];
+const fpState = () => { const o = { d: FP.shift }; for (const k of FP_KEYS) if (fpOn(k)) o[k] = Math.round(fpAge(k) * 10) / 10; return o; };
+function fpSet(st, by) { const n = {}; for (const k of FP_KEYS) { const a = st?.[k]; if (Number.isFinite(a)) n[k] = fpOn(k) && Math.abs(fpAge(k) - a) < 1 ? FP.on[k] : elapsed - Math.max(0, Math.min(1e5, a)); } FP.shift = Number.isFinite(st?.d) ? Math.trunc(st.d) & 1023 : 0; FP.on = n; FP.by = Object.keys(n).length ? by : null; }
+function fpFlip(k) { const st = fpState(); if (fpOn(k)) delete st[k]; else st[k] = 0; fpSet(st, 'me'); modSend('fp', { s: fpState() }); return fpOn(k); }
+const nbAway = () => HB.gone || elapsed < FP.nbAt;   // his house is gone, or he was just blown up: he isn't there
+const _fpA = new THREE.Vector3(), _fpB = new THREE.Vector3(), _fpC = new THREE.Vector3(), _fpM = new THREE.Matrix4(), _fpQ = new THREE.Quaternion(), _fpQ2 = new THREE.Quaternion(), _fpE = new THREE.Euler(), _fpS = new THREE.Vector3(), _fpK = new THREE.Color();
+
+/* ---- the dancer: the Neighbor's own body on a simple skeleton of 16 bones (his real one has 688), so he costs almost nothing
+   ---- and can bend in every silly way. The dances are made up here, they're nobody's. */
+const FP_BONES = [['hips', -1, 0, 0.95, -0.02], ['belly', 0, 0, 1.11, -0.02], ['chest', 1, 0, 1.26, 0], ['head', 2, 0, 1.49, 0.01],
+  ['armL', 2, 0.22, 1.46, 0.02], ['foreL', 4, 0.488, 1.3, 0], ['handL', 5, 0.768, 1.13, 0], ['armR', 2, -0.22, 1.46, 0.02], ['foreR', 7, -0.488, 1.3, 0], ['handR', 8, -0.768, 1.13, 0],
+  ['legL', 0, 0.108, 0.935, -0.01], ['shinL', 10, 0.107, 0.465, 0.04], ['footL', 11, 0.092, 0.08, -0.015], ['legR', 0, -0.108, 0.935, -0.01], ['shinR', 13, -0.107, 0.465, 0.04], ['footR', 14, -0.092, 0.08, -0.015]];
+function fpBoneOf(name, at) {
+  const s = /_R(_|$)/.test(name) ? 3 : 0, l = s ? 13 : 10;
+  if (/upper_arm/.test(name)) return 4 + s; if (/forearm/.test(name)) return 5 + s; if (/foot|toe|heel/.test(name)) return l + 2; if (/thigh/.test(name)) return l; if (/shin/.test(name)) return l + 1;
+  if (/hand|palm|thumb|f_(index|middle|ring|pinky)/.test(name)) return 6 + s; if (/shoulder|chest/.test(name)) return 2; if (/spine/.test(name)) return 1; if (/hips/.test(name)) return 0; if (/head|FC_|neck|hair|eye|jaw/.test(name)) return 3;
+  let b = 0, d = 1e9; FP_BONES.forEach((q, i) => { const e = Math.hypot(q[2] - at.x, q[3] - at.y, q[4] - at.z); if (e < d) { d = e; b = i; } }); return b;
+}
+function fpRig() {   // once: his body, every corner of it tied to the simple bones
+  if (FP.rig || !neighborRoot) return FP.rig; const parts = [];
+  neighborRoot.traverse(o => {
+    if (!o.isSkinnedMesh) return; const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, J = g.attributes.skinIndex, W = g.attributes.skinWeight, n = P.count, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), si = new Uint8Array(n * 4), sw = new Float32Array(n * 4);
+    const map = o.skeleton.bones.map((b, i) => { _fpA.setFromMatrixPosition(_fpM.copy(o.skeleton.boneInverses[i]).invert()); return fpBoneOf(b.name, _fpB.set(_fpA.x, _fpA.z, -_fpA.y).multiplyScalar(0.01)); });
+    for (let i = 0; i < n; i++) {
+      _fpA.fromBufferAttribute(P, i).applyMatrix4(o.bindMatrix); pos.set([_fpA.x * 0.01, _fpA.z * 0.01, -_fpA.y * 0.01], i * 3); if (N) { _fpA.fromBufferAttribute(N, i).transformDirection(o.bindMatrix); nor.set([_fpA.x, _fpA.z, -_fpA.y], i * 3); }
+      const w = new Float32Array(16); for (let k = 0; k < 4; k++) w[map[J.getComponent(i, k)]] += W.getComponent(i, k); let sum = 0; const top = [...w.keys()].filter(k => w[k] > 0).sort((a, b) => w[b] - w[a]).slice(0, 4); for (const k of top) sum += w[k]; top.forEach((k, j) => { si[i * 4 + j] = k; sw[i * 4 + j] = w[k] / sum; });
+    }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(pos, 3)); q.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); if (g.attributes.uv) q.setAttribute('uv', g.attributes.uv); q.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4)); q.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4)); if (g.index) q.setIndex(g.index);
+    q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 2.6); parts.push([q, o.material]);
+  });
+  return FP.rig = parts.length ? parts : null;
+}
+function fpDancer(scale) {
+  const R = fpRig(); if (!R) return null; const root = new THREE.Group(), bones = FP_BONES.map(b => { const q = new THREE.Bone(); q.name = b[0]; return q; });
+  FP_BONES.forEach((b, i) => { const p = FP_BONES[b[1]]; bones[i].position.set(b[2] - (p ? p[2] : 0), b[3] - (p ? p[3] : 0), b[4] - (p ? p[4] : 0)); (p ? bones[b[1]] : root).add(bones[i]); }); root.updateMatrixWorld(true);
+  const sk = new THREE.Skeleton(bones), id = new THREE.Matrix4(); for (const [g, m] of R) { const s = new THREE.SkinnedMesh(g, m); s.bind(sk, id); s.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.1, 0), 3.4); s.castShadow = s.receiveShadow = false; root.add(s); }
+  root.scale.setScalar(scale); scene.add(root); return { root, bones, sk, a: fpPoseNew(), b: fpPoseNew() };
+}
+function fpDancerOff(d) { scene.remove(d.root); d.sk.dispose(); }
+const fpPoseNew = () => ({ e: new Float32Array(48), x: 0, z: 0, hop: 0 });
+// one pose: e = three angles for every bone, x / z = steps to the side and forward, hop = how high off the ground
+const FPD = (() => {
+  const PI = Math.PI, sin = Math.sin, cos = Math.cos, ez = v => { v = Math.max(0, Math.min(1, v)); return v * v * (3 - 2 * v); }, bump = v => v <= 0 || v >= 1 ? 0 : sin(v * PI);
+  let E; const set = (i, x, y, z) => { E[i * 3] = x; E[i * 3 + 1] = y; E[i * 3 + 2] = z; };
+  // s: 1 left, -1 right. up: how high the arm points (0 = straight out, 1.4 = up, -1.4 = down), fwd: how far forward
+  const arm = (s, up, fwd, ex = 0, ey = 0, tw = 0) => { const i = s > 0 ? 4 : 7; set(i, tw, -s * fwd, s * (up + 0.6)); set(i + 1, 0, -s * ey, s * ex); }, hand = (s, a, b = 0) => set(s > 0 ? 6 : 9, 0, -s * b, s * a);
+  const leg = (s, fwd, out, knee, foot = 0, tw = 0) => { const i = s > 0 ? 10 : 13; set(i, -fwd, s * tw, s * out); set(i + 1, knee, 0, 0); set(i + 2, foot, 0, 0); };
+  const D = [
+    function flips(t, P) {   // a crouch, a backflip, and ta-da
+      const u = t % 2 / 2, v = Math.max(0, Math.min(1, (u - 0.2) / 0.52)), k = bump(u / 0.24) + bump((u - 0.7) / 0.2), a = bump(v); P.hop = 5.6 * v * (1 - v); set(0, -PI * 2 * ez(v) + k * 0.35, 0, 0); set(1, a * 0.5, 0, 0); set(2, a * 0.4, 0, 0); set(3, a * 0.5, 0, 0);
+      const T = u > 0.85 || u < 0.03 ? 1 : 0; for (const s of [1, -1]) { arm(s, T ? 1.0 : -1.2 + 2.4 * ez(u * 6) - a * 1.5, a * 1.3, a * 0.6); leg(s, k * 0.9 + a * 2.0, 0.12 + (T ? 0.25 : 0), k * 1.6 + a * 2.1, -k * 0.7); } },
+    function noodle(t, P) {   // arms like spaghetti: one wave goes in at the left hand and comes out at the right
+      const w = i => 0.75 * sin(t * PI * 2 - i * 0.85); set(4, 0, 0, w(2) + 0.6); set(5, 0, 0, w(1) * 1.2); set(6, 0, 0, w(0) * 1.3); set(7, 0, 0, w(4) - 0.6); set(8, 0, 0, w(5) * 1.2); set(9, 0, 0, w(6) * 1.3);
+      const b = sin(t * PI); set(0, 0, b * 0.3, b * 0.16); set(1, 0, 0, -b * 0.3); set(2, 0, 0, w(3) * 0.35); set(3, 0, 0, -w(3) * 0.8); P.x = b * 0.16; for (const s of [1, -1]) leg(s, 0.45 + 0.3 * b * s, 0.18, 0.9 + 0.6 * b * s, -0.4); },
+    function chicken(t, P) {   // struts about, pecks, flaps
+      const b = t * 2, f = Math.abs(sin(b * PI)), st = sin(b * PI); set(0, 0.5, sin(b * PI / 4) * 0.7, 0); set(1, 0.2, 0, 0); set(2, 0.1, 0, 0); set(3, -0.75 + 0.75 * Math.pow(f, 4), sin(b * PI / 2) * 0.5, 0); P.z = sin(b * PI / 4) * 0.5;
+      for (const s of [1, -1]) { arm(s, -0.75 + f * 0.95, -0.25, -2.35); const u = Math.max(0, st * s); leg(s, 0.75 + u * 1.0, 0.16, 0.9 + u * 1.3, -0.3 + u * 0.5); } },
+    function copter(t, P) {   // his body is a propeller, his head stays where it is
+      const a = t * PI * 2, k = ez(t / 0.6) * ez((4 - t) / 0.6); set(0, 0.12, a, 0); set(3, 0, -a, 0); P.hop = 0.5 * k * (1 + 0.25 * sin(t * PI * 3)); for (const s of [1, -1]) { arm(s, 0.05 + sin(t * 11 + s) * 0.08, 0); hand(s, 0.2); leg(s, s * 0.35 * k, 0.1 + 0.35 * k, 0.5 * k, 0.6 * k); } },
+    function robot(t, P) {   // a robot that nobody oiled
+      const b = Math.floor(t * 2.5), f = ez((t * 2.5 % 1) * 5), R = k => { const v = sin(k * 127.1 + 3.7) * 43758.5; return v - Math.floor(v); }, mix = (i, v) => { const q = R((b - 1) * 7 + i), z = R(b * 7 + i); return v[Math.floor(q * v.length)] * (1 - f) + v[Math.floor(z * v.length)] * f; };
+      set(0, 0, mix(1, [-0.6, 0, 0.6]), 0); set(1, mix(2, [0, 0.35]), 0, 0); set(3, mix(8, [-0.3, 0, 0.3]), mix(3, [-1.2, 0, 1.2, 0.6]), 0); const kn = mix(9, [0.1, 0.7]); for (const s of [1, -1]) { arm(s, mix(4 + s, [-1.3, 0, 0, 0.9]), mix(6 + s, [0, 0, 1.2]), mix(11 + s, [-1.5, 1.5, 0, 1.5])); leg(s, kn, 0.12, kn * 2, -kn); } },
+    function worm(t, P) {   // flat on his belly down the road
+      const w = i => sin(t * PI * 2.4 - i * 0.95); set(0, PI / 2 - 0.12 * w(2), 0, 0); set(1, -0.32 * w(1.2), 0, 0); set(2, -0.38 * w(0.6), 0, 0); set(3, -0.7 - 0.2 * w(0), 0, 0); P.z = -0.9 + t * 0.45; P.hop = 0.05; for (const s of [1, -1]) { arm(s, 0.35, 0.5 + 0.35 * w(0.6), 0.9, 0.7); leg(s, 0.38 * w(3), 0.05, 0.3 + 0.55 * w(4), 1.1); } },
+    function cossack(t, P) {   // sits down on nothing and kicks
+      const b = t * 2.5, f = b % 1, L = Math.floor(b) % 2 ? 1 : -1, k = Math.pow(bump(f), 0.6); set(0, -0.15, sin(t * PI / 2) * 0.35, 0); set(1, 0.3, 0, 0); set(3, 0.1, 0, sin(b * PI) * 0.35); P.hop = 0.1 * bump(f); for (const s of [1, -1]) { arm(s, -0.35, 1.25, 0.1, 1.35); if (s === L) leg(s, 1.75 - 0.1 * k, 0.15, 2.3 - 2.2 * k, -0.5); else leg(s, 1.55, 0.5, 2.4, -0.7, 0.5); } },
+    function wiggle(t, P) {   // turns round and wiggles, and his head turns the wrong way to see if you're watching
+      const k = ez(t / 0.5) * ez((4 - t) / 0.5), w = sin(t * PI * 4) * k; set(0, 0.75 * k, PI * k, 0.32 * w); set(1, 0.15 * k, 0, -0.35 * w); set(2, 0.1 * k, 0, -0.2 * w); set(3, -0.95 * k, PI * k * (t > 1.2 && t < 3.3 ? 1 : 0.15), 0); P.x = w * 0.12; for (const s of [1, -1]) { arm(s, -1.15, 0.75 * k, -0.35, 0.3); leg(s, 0.95 * k + 0.2 * w * s, 0.28 * k, 0.75 * k - 0.35 * w * s, -0.2 * k); } },
+    function headspin(t, P) {   // on his head, round and round
+      const k = ez(t / 0.55) * ez((4 - t) / 0.55), a = (1 - cos(t / 4 * PI)) / 2 * PI * 10; set(0, PI * k, 0, a); set(3, 0.25 * k, 0, 0); for (const s of [1, -1]) { arm(s, -0.2 + 0.5 * k, 0.4 * k, 0.5 * k); leg(s, s * 0.9 * k * cos(t * 3), 0.75 * k, 0.5 * k + 0.4 * k * sin(t * 7 + s), 0.5 * k); } },
+    function wheels(t, P) {   // cartwheels over and back again
+      const u = t % 2 / 2, d = t < 2 ? 1 : -1, k = ez(u); set(0, 0, 0, -d * PI * 2 * k); P.x = d * (k - 0.5) * 2.6; for (const s of [1, -1]) { arm(s, 1.15, 0); leg(s, 0, 0.62 * bump(u * 0.94 + 0.03), 0.1); } },
+    function broken(t, P) {   // a puppet with its strings all wrong
+      const n = (i, f) => sin(t * f + i * 2.4) * sin(t * f * 0.37 + i); set(0, 0.2 * n(1, 5), 0.7 * n(2, 3.1), 0.25 * n(3, 4)); set(1, 0.4 * n(4, 6), 0, 0.4 * n(5, 5)); set(2, 0.3 * n(6, 7), 0, 0.4 * n(7, 6)); set(3, 0.9 * n(8, 7), 1.6 * n(9, 3.7), 0.7 * n(10, 6)); for (const s of [1, -1]) { arm(s, 1.3 * n(11 + s, 8), 0.9 * n(14 + s, 6), 1.9 * n(17 + s, 10), 0.8 * n(20 + s, 9)); hand(s, 1.2 * n(23 + s, 13)); leg(s, 0.5 + 0.8 * n(26 + s, 7), 0.25, 1.0 + 0.9 * n(29 + s, 8), -0.4); } },
+    function run(t, P) {   // sprints like mad and gets nowhere
+      const a = t * PI * 5; set(0, 0.35, 0, 0); set(1, 0, 0.35 * sin(a), 0); set(3, -0.25, -0.35 * sin(a), 0); P.hop = 0.12 * Math.abs(cos(a)); P.z = 0.3 * sin(t * PI / 2); for (const s of [1, -1]) { arm(s, -1.0, 1.0 * sin(a + (s > 0 ? PI : 0)), 0, 1.7); leg(s, 0.5 + 1.15 * sin(a + (s > 0 ? 0 : PI)), 0.05, 1.1 + 0.9 * cos(a + (s > 0 ? 0 : PI)), 0.2); } } ];
+  const ORDER = [0, 1, 2, 7, 3, 5, 0, 10, 6, 4, 9, 8, 11], BIG = [0, 1, 7, 3, 2, 0, 9, 10, 4, 8, 0, 11, 10], SECS = 4;   // (BIG: the giant's; lying down he couldn't be seen over the house)
+  return { n: ORDER.length, SECS, at(i, t, P, big) { E = P.e; E.fill(0); P.x = P.z = P.hop = 0; for (const s of [1, -1]) { arm(s, -1.25, 0.05); leg(s, 0, 0.06, 0); } D[(big ? BIG : ORDER)[((i % ORDER.length) + ORDER.length) % ORDER.length]](Math.max(0, Math.min(SECS, t)), P); return P; } };
+})();
+const FP_LOW = [[12, 0, -0.08, 0.16], [12, 0, -0.08, -0.06], [15, 0, -0.08, 0.16], [15, 0, -0.08, -0.06], [6, 0.16, -0.12, 0], [9, -0.16, -0.12, 0], [3, 0, 0.42, 0], [0, 0, 0, -0.16], [11, 0, 0, 0.06], [14, 0, 0, 0.06], [2, 0, 0.05, 0.17], [3, 0, 0.18, 0.17]];   // what can touch the ground
+function fpDance(d, T) {   // his bones at time T; whatever is lowest stands on the ground
+  const S = FPD.SECS, i = Math.floor(T / S), t = T - i * S, A = FPD.at(i, t, d.a, d.big), k = Math.min(1, t / 0.4), w = k * k * (3 - 2 * k), B = w < 1 ? FPD.at(i - 1, S, d.b, d.big) : null; let x = A.x, z = A.z, hop = A.hop; if (B) { x = B.x + (x - B.x) * w; z = B.z + (z - B.z) * w; hop = B.hop + (hop - B.hop) * w; }
+  d.bones.forEach((b, j) => { const o = j ? 'XYZ' : 'YXZ'; _fpQ.setFromEuler(_fpE.set(A.e[j * 3], A.e[j * 3 + 1], A.e[j * 3 + 2], o)); if (B) _fpQ.copy(_fpQ2.setFromEuler(_fpE.set(B.e[j * 3], B.e[j * 3 + 1], B.e[j * 3 + 2], o)).slerp(_fpQ, w)); b.quaternion.copy(_fpQ); b.updateMatrix(); });
+  const M = d.m ||= d.bones.map(() => new THREE.Matrix4()); let low = 1e9; d.bones[0].position.set(0, 0, 0); d.bones[0].updateMatrix(); d.bones.forEach((b, j) => { if (j) M[j].multiplyMatrices(M[FP_BONES[j][1]], b.matrix); else M[0].copy(b.matrix); });
+  for (const [j, a, b, c] of FP_LOW) low = Math.min(low, _fpA.set(a, b, c).applyMatrix4(M[j]).y); d.bones[0].position.set(x, hop - low, z);
+}
+function fpDancers() {
+  if (fpOn('big')) { FP.big ||= fpDancer(FP_BIG.k); if (FP.big) { FP.big.big = true; FP.big.root.position.set(FP_BIG.x, FP_BIG.y, FP_BIG.z); const T = fpAge('big'); fpDance(FP.big, T * 0.92 + FP.shift * FPD.SECS); const up = Math.min(1, T / 3); FP.big.root.position.y -= (1 - up * up * (3 - 2 * up)) * FP_BIG.k * 2; } } else if (FP.big) { fpDancerOff(FP.big); FP.big = null; }
+  if (fpOn('crew')) { if (!FP.crew.length) for (let i = 0; i < 5; i++) { const d = fpDancer(1); if (d) { d.root.position.set((i - 2) * 3.2, YARD_Y, 12.4 + (i % 2 ? 1.1 : 0)); FP.crew.push(d); } } const T = fpAge('crew'); FP.crew.forEach((d, i) => { fpDance(d, T + (FP.shift + (i % 2 ? 1 : 0)) * FPD.SECS); d.root.scale.setScalar(Math.min(1, T * 1.6)); }); } else if (FP.crew.length) { FP.crew.forEach(fpDancerOff); FP.crew = []; }
+}
+const FP_BIG = { x: 0, y: YARD_Y - 1, z: -98, k: 74 };
+
+/* ---- explosions: balls of fire that boil up and turn into smoke, with a flash. No flying parts. One explosion is one thing to
+   ---- draw (all balls at once) plus the flash, and the graphics chip moves it by itself. */
+const FPX = { pool: [], ball: null, noise: null };
+function fpxBall() {   // a round ball, its corners shared (so it can bulge without cracks)
+  if (FPX.ball) return FPX.ball; const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position, at = new Map(), pos = [], idx = []; for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map(v => Math.round(v * 1e4)).join(); let n = at.get(k); if (n === undefined) { at.set(k, n = pos.length / 3); pos.push(P.getX(i), P.getY(i), P.getZ(i)); } idx.push(n); }
+  FPX.ball = new THREE.BufferGeometry(); FPX.ball.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); FPX.ball.setIndex(idx);
+  const N = 128, d = new Uint8Array(N * N), R = seeded(41), L = [4, 8, 16, 32].map(n => ({ n, v: Float32Array.from({ length: n * n }, () => R()) })); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0, a = 0.5; for (const { n, v } of L) { const u = x / N * n, w = y / N * n, i = Math.floor(u), j = Math.floor(w), S = t => t * t * (3 - 2 * t), p = S(u - i), q = S(w - j), V = (a_, b_) => v[(b_ % n) * n + a_ % n]; s += a * ((V(i, j) * (1 - p) + V(i + 1, j) * p) * (1 - q) + (V(i, j + 1) * (1 - p) + V(i + 1, j + 1) * p) * q); a *= 0.55; } d[y * N + x] = Math.max(0, Math.min(255, (s / 1.01 - 0.18) / 0.64 * 255)); }
+  const t = FPX.noise = new THREE.DataTexture(d, N, N, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return FPX.ball;
+}
+function fpxMesh(n) {   // n balls of fire and smoke
+  const b = fpxBall(), g = new THREE.InstancedBufferGeometry(); g.index = b.index; g.setAttribute('position', b.attributes.position); for (const [k, z] of [['aP', 3], ['aV', 3], ['aC', 4], ['aR', 4]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(n * z), z)); g.instanceCount = n;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ toneMapped: false, uniforms: { T: { value: 0 }, N: { value: FPX.noise }, dkK: { value: DARK.k } }, vertexShader: `attribute vec3 aP, aV; attribute vec4 aC, aR; uniform float T; varying vec3 vP; varying vec4 vC; varying vec4 vK;
+    float hs(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+    float ns(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(hs(i), hs(i + vec3(1, 0, 0)), f.x), mix(hs(i + vec3(0, 1, 0)), hs(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hs(i + vec3(0, 0, 1)), hs(i + vec3(1, 0, 1)), f.x), mix(hs(i + vec3(0, 1, 1)), hs(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+    void main() { float t = max(0.0, T - aR.w), k = t / aR.y; if (t <= 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+      vec3 q = position * 1.7 + aR.z * 17.0 - vec3(0.0, t * 0.9, 0.0); float n = 0.66 * ns(q) + 0.34 * ns(q * 2.3 + 5.0);
+      vec3 c = aP + aV * (1.0 - exp(-2.1 * t)) / 2.1; c.y += 0.35 * aR.x * t * aC.w; float s = aR.x * (1.0 - exp(-7.5 * k)) * (0.86 + 0.3 * k) * sqrt(max(0.0, 1.0 - smoothstep(0.5 + 0.14 * fract(aR.z * 7.0), 1.0, k)));
+      vP = position; vC = aC; vK = vec4(k, n, aR.z, 0.55 + 0.45 * dot(position, normalize(vec3(0.35, 0.85, 0.4)))); gl_Position = projectionMatrix * viewMatrix * vec4(c + position * s * (0.68 + 0.72 * n), 1.0); }`,
+    fragmentShader: `uniform sampler2D N; uniform vec4 dkK; varying vec3 vP; varying vec4 vC; varying vec4 vK;
+    void main() { vec2 o = vec2(vK.z * 3.7, vK.z * 1.9 - vK.x * 0.35); float a = 0.5 * (texture2D(N, vP.xy * 0.42 + vP.z * 0.21 + o).r + texture2D(N, vP.zy * 0.47 - vP.x * 0.19 + o.yx).r), k = vK.x, d = 0.6 * vK.y + 0.4 * a;
+      float h = vC.w * (1.42 - 2.1 * k) + (0.5 - d) * 1.5 - 0.12; h = vC.w < 0.05 ? 0.0 : h;
+      vec3 c = vC.rgb * (0.4 + 0.5 * vK.w + 0.55 * (d - 0.4)) * dkK.rgb; vec3 f = mix(vec3(0.5, 0.07, 0.02), vec3(1.0, 0.36, 0.05), smoothstep(0.2, 0.46, h)); f = mix(f, vec3(1.0, 0.72, 0.17), smoothstep(0.46, 0.74, h)); f = mix(f, vec3(1.0, 0.96, 0.74), smoothstep(0.78, 1.08, h));
+      gl_FragColor = vec4(mix(c, f, smoothstep(0.08, 0.28, h)), 1.0); }` }));
+  m.frustumCulled = false; m.visible = false; m.matrixAutoUpdate = false; m.renderOrder = 5; m.userData.fpx = true; scene.add(m); return m;
+}
+function fpxFlash() {   // the flash: a soft glow that is there for a moment
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: { C: { value: new THREE.Vector4() }, A: { value: 0 } }, vertexShader: 'uniform vec4 C; varying vec2 vU; void main() { vU = position.xy; vec4 m = viewMatrix * vec4(C.xyz, 1.0); m.xy += position.xy * C.w; gl_Position = projectionMatrix * m; }',
+    fragmentShader: 'uniform float A; varying vec2 vU; void main() { float r = max(0.0, 1.0 - length(vU)); gl_FragColor = vec4(mix(vec3(1.0, 0.45, 0.12), vec3(1.0, 0.93, 0.75), r * r) * r * r * A, 1.0); }' })); m.frustumCulled = false; m.visible = false; m.matrixAutoUpdate = false; m.renderOrder = 6; m.userData.fpx = true; scene.add(m); return m;
+}
+const fpxNew = n => ({ m: fpxMesh(n), f: fpxFlash(), n: 0, max: n, t: 0, on: false, life: 1, fa: 0, fs: 1, ft: 0.4, f0: 0 });
+function fpxPut(b, p, v, c, heat, size, life, wait = 0) { const i = b.n++, a = b.m.geometry.attributes; a.aP.array.set(p, i * 3); a.aV.array.set(v, i * 3); a.aC.array.set([...c, heat], i * 4); a.aR.array.set([size, life, Math.random(), wait], i * 4); b.life = Math.max(b.life, life + wait); }
+function fpxGo(b, at, flash, flashSize, flashWait = 0) { for (const k of ['aP', 'aV', 'aC', 'aR']) b.m.geometry.attributes[k].needsUpdate = true; b.m.geometry.instanceCount = b.n; b.t = 0; b.on = b.m.visible = true; b.fa = flash; b.f0 = flashWait; b.f.material.uniforms.C.value.set(at.x, at.y, at.z, flashSize); fpxShow(b); }
+function fpxShow(b) { b.m.material.uniforms.T.value = b.t; const k = (b.t - b.f0) / b.ft; b.f.visible = b.fa > 0 && k >= 0 && k < 1; if (b.f.visible) b.f.material.uniforms.A.value = b.fa * Math.min(1, k * 9) * (1 - k) * (1 - k); }
+const _fpRgb = c => { const q = {}; _fpK.set(c).getRGB(q, THREE.SRGBColorSpace); return [q.r, q.g, q.b]; };
+function fpBlast(at, color = '#8a6a4a', size = 1, sound = true) {   // somebody or something blows up: a ball of fire that turns into smoke with a little of their colour in it
+  let b = FPX.pool.find(q => !q.on); if (!b) { if (FPX.pool.length < 7) FPX.pool.push(b = fpxNew(20)); else b = FPX.pool.reduce((a, q) => q.t > a.t ? q : a); }
+  const base = _fpRgb(color).map(v => 0.3 + v * 0.38), R = Math.random, S = size; b.n = 0; b.life = 0;
+  for (let i = 0; i < 12; i++) { const a = i * 2.4, u = (0.6 + R() * 1.7) * S; fpxPut(b, [at.x, at.y, at.z], [Math.cos(a) * u, (R() * 2.2 - 0.5) * S, Math.sin(a) * u], base, 0.85 + R() * 0.25, (0.42 + R() * 0.34) * S, 0.8 + R() * 0.6, R() * 0.07); }
+  for (let i = 0; i < 8; i++) { const a = i * 0.785 + R(), u = 3.2 * S; fpxPut(b, [at.x, at.y - 0.5 * S, at.z], [Math.cos(a) * u, 0.4 * S + R() * S, Math.sin(a) * u], base, 0.25, (0.24 + R() * 0.2) * S, 0.9 + R() * 0.7, 0.05); }
+  b.ft = 0.35; fpxGo(b, at, 0.95, 3.4 * S); if (sound) Sfx.play('door_close', at, 26 + 14 * size, 1);
+}
+function fpxStep(dt) { for (const b of [...FPX.pool, HB.fire, HB.dust]) if (b?.on) { b.t += dt; fpxShow(b); if (b.t > b.life) b.on = b.m.visible = b.f.visible = false; } }
+
+/* ---- the Neighbor's house blows up: gone for 15 seconds, only a pile of dirt there, then it comes back in a cloud of dust ----
+   Nothing is thrown away or built again: everything that stands in the house is only left out for that long, and whoever walks
+   there walks on the dirt. */
+const HB = { gone: false, t: 0, secs: 15, list: null, was: new Map(), items: [], inst: [], dirt: null, fire: null, dust: null, back: 1.15, hide: 0.3 };
+const HB_BOX = { x0: -16.3, x1: 16.3, z0: -24.6, z1: 0.6, y0: -8, y1: 24 }, hbIn = (p, m = 0) => p.x > HB_BOX.x0 - m && p.x < HB_BOX.x1 + m && p.z > HB_BOX.z0 - m && p.z < HB_BOX.z1 + m && p.y > HB_BOX.y0 && p.y < HB_BOX.y1 + m;
+const hbMesh = d => d.mesh || d.object.children.find(c => c.userData.isCollider);
+function hbList() {   // everything that stands inside, once
+  if (HB.list) return HB.list; const l = [], bx = new THREE.Box3(), one = new THREE.Box3(); scene.updateMatrixWorld(true);
+  const own = new Set([neighborRoot, fredbearRoot, FP.big?.root, ...FP.crew.map(d => d.root), ...[...MP.peers.values()].map(p => p.avatar?.root), HB.dirt]);
+  for (const c of scene.children) {
+    if (own.has(c) || c.userData.fpx || c.isLight || c === playerRig || c.name === 'throwables' || c.userData.isCollider) continue; bx.makeEmpty(); let n = 0;
+    c.traverse(o => { if (!o.isMesh && !o.isSprite || o.userData.isCollider) return; if (o.isInstancedMesh) { n++; if (!o.count) return; o.computeBoundingBox(); if (!o.boundingBox.isEmpty()) bx.union(one.copy(o.boundingBox).applyMatrix4(o.matrixWorld)); return; } const g = o.geometry; if (!g?.attributes?.position) return; if (!g.boundingBox) g.computeBoundingBox(); n++; bx.union(one.copy(g.boundingBox).applyMatrix4(o.matrixWorld)); });
+    if (n && !bx.isEmpty() && hbIn(bx.min, 0.6) && hbIn(bx.max, 0.6) && bx.max.y > -0.3) l.push(c); else if (n) c.traverse(o => { if (o.isInstancedMesh && o.instanceMatrix.usage !== THREE.DynamicDrawUsage && o.count < 400) HB.inst.push(o); });
+  }
+  for (const d of doorColliders) { _fpA.setFromMatrixPosition(d.object.matrixWorld); if (d.fixed) { one.setFromBufferAttribute((d.mesh || d.object).geometry?.attributes?.position || new THREE.BufferAttribute(new Float32Array(3), 3)).applyMatrix4(d.object.matrixWorld); one.getCenter(_fpA); } d.house = hbIn(_fpA); }
+  for (const g of glassPanes) for (const d of g.colliders || []) d.house = hbIn(_fpA.setFromMatrixPosition((d.object || d.mesh).matrixWorld));
+  return HB.list = l;
+}
+function hbFire() {   // one big explosion: it starts behind the windows, then the whole house is a ball of fire that goes up as smoke
+  const b = HB.fire ||= fpxNew(96), R = seeded(77), ash = [0.36, 0.33, 0.31]; b.n = 0; b.life = 0;
+  for (let i = 0; i < 6; i++) fpxPut(b, [-11 + i * 4.4, 2 + (i % 2) * 5, -1.5], [0, 1, 5], ash, 1, 1.7 + R(), 0.9, i * 0.03);
+  for (let i = 0; i < 30; i++) { const x = (i % 6 - 2.5) * 5 + R() * 2 - 1, y = 1 + Math.floor(i / 6) % 3 * 4.6 + R() * 2, z = -4 - Math.floor(i / 6) * 4 + R() * 2, n = Math.hypot(x, z + 12) || 1; fpxPut(b, [x, y, z], [x / n * (4 + R() * 5), 2 + R() * 7, (z + 12) / n * (4 + R() * 5)], ash, 0.92 + R() * 0.2, 4.4 + R() * 2.2, 2 + R() * 1.1, 0.1 + R() * 0.12); }
+  for (let i = 0; i < 16; i++) { const a = i * 2.4, d = 1 + R() * 5; fpxPut(b, [Math.cos(a) * d, 5 + R() * 3, -12 + Math.sin(a) * d], [Math.cos(a) * 3.5, 17 + R() * 13, Math.sin(a) * 3.5], ash, 1 + R() * 0.12, 4.2 + R() * 2.4, 3 + R() * 1.5, 0.18 + R() * 0.25); }   // (the cloud that shoots up)
+  for (let i = 0; i < 14; i++) { const a = i * 2.4, d = 2 + R() * 9; fpxPut(b, [Math.cos(a) * d * 1.2, 1.5 + R() * 3, -12 + Math.sin(a) * d], [Math.cos(a) * 1.5, 5 + R() * 9, Math.sin(a) * 1.5], [0.27, 0.25, 0.24], 0.45, 3.6 + R() * 2.4, 3.6 + R() * 2, 0.4 + R() * 0.7); }
+  for (let i = 0; i < 30; i++) { const a = i / 30 * 6.283 + R() * 0.1; fpxPut(b, [Math.cos(a) * 13, YARD_Y + 0.7, -12 + Math.sin(a) * 10.5], [Math.cos(a) * (18 + R() * 7), 0.8 + R() * 1.6, Math.sin(a) * (18 + R() * 7)], [0.62, 0.5, 0.36], 0, 1.7 + R() * 1.3, 1.9 + R() * 0.9, 0.16 + R() * 0.06); }   // (dust runs over the lawn)
+  return b;
+}
+function hbDust() {   // when it comes back: a big cloud of dust, and when that's gone the house stands there again
+  const b = HB.dust ||= fpxNew(46), R = seeded(31); b.n = 0; b.life = 0;
+  for (let i = 0; i < 46; i++) { const x = (i % 8 - 3.5) * 4.2 + R() * 2 - 1, r = Math.floor(i / 8), y = r < 4 ? 1.2 + r * 4 : 4 + (r - 4) * 6, z = r < 4 ? 0.6 - r * 1.4 : -14 - R() * 8; const k = 0.62 + R() * 0.16; fpxPut(b, [x * (1.08 - y * 0.022), y + R() * 1.6 - 0.8, z], [x * 0.12, 0.8 + R() * 1.4, 1.2], [k, k * 0.86, k * 0.7], 0, 3.7 + R() * 1.3, 2.5 + R() * 0.7, R() * 0.35); }
+  return b;
+}
+function hbDirt() {   // the pile of dirt, with a few planks sticking out; you can stand on it
+  if (HB.dirt) return HB.dirt; const R = seeded(9), nx = 44, nz = 34, X0 = -18.4, X1 = 18.4, Z0 = -26.8, Z1 = 2.8, pos = [], col = [], idx = [], K = new THREE.Color(), bump = (x, z) => 0.55 * Math.sin(x * 0.9 + z * 0.4) * Math.cos(z * 0.8 - x * 0.3) + 0.3 * Math.sin(x * 2.1 + 1) * Math.sin(z * 1.9);
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const x = X0 + (X1 - X0) * i / nx, z = Z0 + (Z1 - Z0) * j / nz, q = Math.hypot(x / 15.6, (z + 12) / 12.2), k = Math.max(0, 1 - q * q), y = YARD_Y - 0.03 + (k > 0 ? 0.06 : 0) + Math.pow(k, 0.8) * (3.1 + bump(x, z)) + (k > 0 ? (R() - 0.5) * 0.22 * Math.min(1, k * 4) : 0); pos.push(x, y, z); const s = 0.75 + R() * 0.4 + k * 0.12; K.setRGB(0.2 * s, 0.115 * s, 0.058 * s); col.push(K.r, K.g, K.b); }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); const flat = g.toNonIndexed(); flat.computeVertexNormals();
+  const list = [flat]; for (let i = 0; i < 26; i++) { const a = R() * 6.283, d = 2 + R() * 9.5, x = Math.cos(a) * d * 1.2, z = -12 + Math.sin(a) * d * 0.95, q = Math.hypot(x / 15.6, (z + 12) / 12.2), y = YARD_Y + Math.pow(Math.max(0, 1 - q * q), 0.8) * 3.1, h = 1.2 + R() * 2.4, w = new THREE.BoxGeometry(0.2 + R() * 0.12, h, 0.06).toNonIndexed().rotateZ((R() - 0.5) * 1.5).rotateX((R() - 0.5) * 1.5).rotateY(R() * 6).translate(x, y + h * 0.18, z), n = w.attributes.position.count, c = new Float32Array(n * 3); w.deleteAttribute('uv'); K.set(i % 3 ? '#5c7088' : i % 2 ? '#7a3f30' : '#4a3020'); for (let k = 0; k < n; k++) c.set([K.r, K.g, K.b], k * 3); w.setAttribute('color', new THREE.BufferAttribute(c, 3)); list.push(w); }
+  const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.visible = false; m.receiveShadow = true; m.matrixAutoUpdate = false; scene.add(m);
+  const dm = makeColliderMesh(g); dm.layers.mask = 0; scene.add(dm); m.userData.col = { object: dm, bvh: dm.geometry.boundsTree, inv: new THREE.Matrix4(), fixed: true, mesh: dm }; return HB.dirt = m;
+}
+function hbTop(x, z) { const r = _gnR; r.set(new THREE.Vector3(x, 30, z), new THREE.Vector3(0, -1, 0)); r.near = 0; r.far = 60; const h = []; HB.dirt.userData.col.mesh.raycast(r, h); return h[0]?.point.y ?? YARD_Y; }   // (how high the dirt is there)
+function houseBoom(age = 0) {
+  if (HB.gone || !worldReady || !worldCollider || !houseObject || age > HB.secs - 2) return; const l = hbList(), D = hbDirt(), b = hbFire();
+  HB.gone = true; HB.t = age; HB.rev = HB.hid = false; HB.was.clear(); for (const o of l) HB.was.set(o, o.visible);
+  const f = playerFeet(new THREE.Vector3()), me = gameStarted && !BN.out && hbIn(f); if (cupboardHidden && hbIn(f, 1)) exitHide(); trapFree();
+  for (const t of throwables) if (t.held < 0 && !t.peer && !t.hidden && !t.used && hbIn(_fpA.setFromMatrixPosition(t.obj.matrixWorld))) { t.hidden = true; HB.items.push(t); t.obj.visible = false; }
+  for (const o of HB.inst) { const keep = []; for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, _fpM); _fpA.setFromMatrixPosition(_fpM).applyMatrix4(o.matrixWorld); if (hbIn(_fpA) && _fpA.y > 0.15) { keep.push([i, _fpM.clone()]); _fpM.scale(_fpS.set(0, 0, 0)); o.setMatrixAt(i, _fpM); } } if (keep.length) { o.instanceMatrix.needsUpdate = true; HB.instWas ||= []; HB.instWas.push([o, keep]); } }
+  worldCollider.mesh.raycast = hbRay; for (const d of doorColliders) if (d.house) { const m = hbMesh(d); if (m) m.layers.mask = 0; } D.visible = age > HB.hide; D.userData.col.mesh.layers.mask = 1; doorColliders.push(D.userData.col); solidMeshes.push(D.userData.col.mesh);
+  if (activeEnemy) activeEnemy.visible = false; Sfx.setChase(false); if (age > HB.hide) hbShow(false); b.ft = 0.75; fpxGo(b, _fpA.set(0, 5, -5), 1.5, 46, 0.12); b.t = age; shadowsAgain();
+  if (age < 1) { Sfx.play('door_close', _fpA.set(0, 3, -4), 90, 1); Sfx.play('glass', _fpA.set(-4, 3, -4), 70, 1); setTimeout(() => Sfx.play('glass', new THREE.Vector3(5, 4, -5), 70, 0.8), 180); setTimeout(() => Sfx.play('clang', new THREE.Vector3(0, 2, -5), 60, 0.8), 420); for (let i = 0; i < 2; i++) bnBuzz(i, 0.8, 350); if (me && !BN.me) { const x = f.x || 0.1, z = f.z + 12, top = hbTop(f.x, f.z) + 0.5; if (f.y < top) placePlayerAt(new THREE.Vector3(f.x, top, f.z)); launchPlayer(Math.sign(x) * 3, 9, z > -3 ? 7 : -3); } }
+}
+function hbShow(on) { for (const [o, v] of HB.was) o.visible = on ? v : false; }
+function hbRay(rc, hits) {   // the walls of the world, without his house
+  const first = rc.firstHitOnly, l = []; rc.firstHitOnly = false; acceleratedRaycast.call(this, rc, l); rc.firstHitOnly = first; const k = l.filter(h => !hbIn(h.point, 1.1)).sort((a, b) => a.distance - b.distance); if (first) k.length = Math.min(k.length, 1); hits.push(...k);
+}
+function houseBack() {
+  const D = HB.dirt, c = D.userData.col; HB.gone = false; hbShow(true); HB.was.clear(); D.visible = false; c.mesh.layers.mask = 0; let i = doorColliders.indexOf(c); if (i >= 0) doorColliders.splice(i, 1); i = solidMeshes.indexOf(c.mesh); if (i >= 0) solidMeshes.splice(i, 1);
+  delete worldCollider.mesh.raycast; for (const d of doorColliders) if (d.house) { const m = hbMesh(d); if (m) m.layers.mask = 1; } for (const t of HB.items) { t.hidden = false; if (!t.used) t.obj.visible = true; } HB.items = [];
+  for (const [o, keep] of HB.instWas || []) { for (const [i, m] of keep) o.setMatrixAt(i, m); o.instanceMatrix.needsUpdate = true; } HB.instWas = null; if (activeEnemy) activeEnemy.visible = !(ROOM.peace || BN.on); shadowsAgain();
+  const f = playerFeet(new THREE.Vector3()); if (gameStarted && hbIn(f, 0.4)) modGoTo(new THREE.Vector3(THREE.MathUtils.clamp(f.x, -8, 8), YARD_Y, 4.5));   // (nobody ends up inside a wall)
+}
+function hbStep(dt) {
+  if (!HB.gone) return; HB.t += dt; const left = HB.secs - HB.t; if (HB.t > HB.hide) { if (!HB.hid) { HB.hid = HB.dirt.visible = true; shadowsAgain(); } hbShow(false); } for (const t of HB.items) t.obj.visible = false; if (activeEnemy && !jumpscare.active) activeEnemy.visible = false;
+  if (left < HB.back && !HB.rev) { HB.rev = true; const b = hbDust(); fpxGo(b, _fpA.set(0, 5, 0), 0, 1); Sfx.play('door_open', _fpA.set(0, 3, -4), 60, 1); }   // (the house comes back inside the cloud)
+  if (left <= 0) houseBack();
+}
+
+/* ---- the Desert Eagle (the user's model): who you shoot bursts and is back in their house, and so is the Neighbor; his house
+   ---- blows up. Only in the hands of staff; it's loaded the first time somebody takes it out. */
+const GUN = { model: null, wait: null, mine: null, kick: 0, next: 0, dot: null, tip: new THREE.Vector3(0, 0.052, -0.215) };
+const _gnR = newRay(), _gnO = new THREE.Vector3(), _gnD = new THREE.Vector3(), _gnQ = new THREE.Quaternion(); _gnR.firstHitOnly = true;
+function gunLoad() {   // turned so it shoots along -z, about 27 cm long, your fist round the handle
+  return GUN.wait ||= new GLTFLoader().loadAsync('models_fast/desert_eagle.glb').then(g => {
+    const r = new THREE.Group(), S = 0.27 / 365, q = new THREE.Group(); g.scene.updateMatrixWorld(true); g.scene.traverse(o => { if (!o.isMesh) return; const m = new THREE.Mesh(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material); m.material.metalness = Math.min(0.25, m.material.metalness); m.material.roughness = Math.max(0.42, m.material.roughness); m.material.side = THREE.FrontSide; m.geometry.rotateY(Math.PI).scale(S, S, S).translate(0, 0.0335, -0.079); m.matrixAutoUpdate = false; q.add(m); });
+    r.add(q); GUN.model = r; }).catch(e => { console.warn('gun', e); GUN.wait = null; });
+}
+function gunModel() { if (!GUN.model) { gunLoad(); return null; } const g = GUN.model.clone(); g.visible = false; scene.add(g); return g; }
+const gunHand = () => { const r = gorilla.hands.findIndex((h, i) => handSide(i) === 1); return r < 0 ? 1 : r; };
+const gunOut = () => !!MOD.gun && STAFF.ok && gameStarted && !BN.me && !BN.out && !cupboardHidden && !throwables.some(t => t.held === gunHand()) && !(KEY.state === 'held' && KEY.hand === gunHand());   // it's in your hand
+const gunTrigger = i => gunOut() && !VMENU.open && i === gunHand();
+const gunSays = () => gunOut() ? 1 : undefined;
+function gunAim() {   // where the barrel is and points
+  if (renderer.xr.isPresenting) { const h = gorilla.hands[gunHand()]; if (!h?.present || !h.grip) return false; h.grip.getWorldQuaternion(_gnQ).multiply(FLASH_TILT); _gnO.copy(h.follower?.visible ? h.follower.position : h.last); } else { camera.getWorldQuaternion(_gnQ); _gnO.set(0.2, -0.2, -0.45).applyQuaternion(_gnQ).add(camera.getWorldPosition(_gnD)); }
+  _gnD.set(0, 0, -1).applyQuaternion(_gnQ); return true;
+}
+function gunHits() {   // what the line from the barrel meets first
+  const o = _fpA.copy(GUN.tip).applyQuaternion(_gnQ).add(_gnO).clone(), d = _gnD.clone(); _gnR.set(o, d); _gnR.near = 0; _gnR.far = 260; const h = _gnR.intersectObjects(solidMeshes, false).filter(x => !x.object.userData.glass)[0]; let far = h ? h.distance : 260, r = { at: o.clone().addScaledVector(d, far), k: h ? hbIn(h.point) && h.point.y > 0.3 && !HB.gone ? 'house' : 'wall' : 'air' };
+  const body = (a, b, w) => {   // how near does the line pass by somebody standing from a to b?
+    const ab = _fpB.copy(b).sub(a), L = ab.length() || 1e-3; ab.divideScalar(L); let best = 1e9, at = 0; for (let i = 0; i <= 8; i++) { const p = _fpC.copy(a).addScaledVector(ab, L * i / 8).sub(o), t = Math.max(0, p.dot(d)), e = p.addScaledVector(d, -t).length(); if (e < best) { best = e; at = t; } } return best < w && at < far + 0.4 ? at : -1; };
+  let t; for (const [id, p] of MP.peers) if (p.ready && !p.hidden && !p.modInvis && p.avatar?.root.visible && (t = body(p.feet, p.head, 0.36)) >= 0) { far = t; r = { at: o.clone().addScaledVector(d, t), k: 'player', id }; }
+  if (activeEnemy?.visible && !nbAway() && !jumpscare.active) { const a = activeEnemy.position.clone(); a.y = activeEnemy.userData.groundY ?? a.y; if ((t = body(a, a.clone().setY(a.y + 1.8), 0.42)) >= 0) { far = t; r = { at: a.setY(a.y + 1), k: 'nb' }; } }
+  for (const [key, s] of MOD.spawns) if (s.owner === 'me') { const a = s.root.position.clone(); if ((t = body(a, a.clone().setY(a.y + 1.8), 0.42)) >= 0) { far = t; r = { at: a.setY(a.y + 1), k: 'spawn', key }; } }
+  return r;
+}
+function gunShoot() {
+  if (elapsed < GUN.next || !gunAim()) return; GUN.next = elapsed + 0.28; GUN.kick = 1; bnBuzz(gunHand(), 1, 70); const h = gunHits(), m = { a: h.at.toArray().map(r2), h: h.k === 'spawn' ? 'wall' : h.k }; if (h.k === 'air') delete m.a;
+  Sfx.play('clang', null, 6, 0.55); if (h.k === 'spawn') modDropSpawn(h.key); if (h.k === 'player') m.id = h.id; gunHit(m, null); modSend('gun', m);
+}
+function gunHit(m, from) {   // on everybody's screen
+  const a = Array.isArray(m.a) && m.a.length === 3 && m.a.every(Number.isFinite) ? _gnO.fromArray(m.a).clone() : null; if (from) { const p = MP.peers.get(from); if (p) Sfx.play('clang', p.head, 30, 0.6); }
+  if (m.h === 'house') houseBoom();
+  else if (m.h === 'nb') { if (a) fpBlast(a, '#3f6f8f', 1.2); FP.nbAt = elapsed + 8; if (MP.isHost()) { nbItemDrop(); resetEnemyBrain(); if (activeEnemy) { activeEnemy.position.set(-3, 0, -20.3); activeEnemy.userData.groundY = 0; } } }
+  else if (m.h === 'player') { if (m.id === MP.selfId && from && gameStarted && !BN.out) { const at = playerHead(new THREE.Vector3()); at.y -= 0.35; fpBlast(at, RIG.color, 1); multiCaught('gun'); } }   // (everybody else sees it when I say that it got me)
+  else if (a) fpBlast(a, '#9a8468', 0.32, false);
+}
+function gunBurst(p) { if (p.ready && !p.hidden && !p.modInvis) fpBlast(_fpC.copy(p.head).setY(p.head.y - 0.35), p.color || '#8a6a4a', 1); }
+function gunStep(dt) {
+  const G = GUN, out = gunOut(); G.kick = Math.max(0, G.kick - dt * 5);
+  if (out) { G.mine ||= gunModel(); if (G.mine && gunAim()) { G.mine.visible = true; G.mine.position.copy(_gnO); G.mine.quaternion.copy(_gnQ).multiply(_fpQ.setFromAxisAngle(_fpA.set(1, 0, 0), 0.5 * G.kick * G.kick)); if (!G.dot) { G.dot = new THREE.Mesh(new THREE.CircleGeometry(1, 16), new THREE.MeshBasicMaterial({ color: 0xff2a1a, fog: false, toneMapped: false, depthTest: false, transparent: true, opacity: 0.9 })); G.dot.renderOrder = 20; scene.add(G.dot); }
+      const h = VMENU.open ? null : gunHits(), eye = camera.getWorldPosition(_fpA); G.dot.visible = !!h; if (h) { G.dot.position.copy(h.at); G.dot.scale.setScalar(Math.max(0.006, eye.distanceTo(h.at) * 0.0042)); G.dot.lookAt(eye); } } } else { if (G.mine) G.mine.visible = false; if (G.dot) G.dot.visible = false; }
+  for (const p of MP.peers.values()) { const m = p.target, A = p.avatar, show = !!m?.gn && !!p.staff && !!m.rq && p.ready && !p.hidden && !p.modInvis && performance.now() - p.lastAt < SWEEP.GONE; if (!show) { if (p.gun) p.gun.visible = false; continue; } if (!(p.gun ||= gunModel())) continue;
+    p.gun.visible = true; p.gun.quaternion.fromArray(m.rq).multiply(FLASH_TILT); p.gun.position.copy(A.rig && A.rig.root.visible && palmWorld(A.rig, 1, _plP, _plN) ? _plP : A.hands[1].position); }
+}
+
+/* ---- things that fall, spin and burn. Where and when comes from the time since it was switched on, so it's the same for everybody.
+   ---- They never catch or hurt you: they only throw you through the air. */
+const FPE = { rock: null, mi: -1, toys: null, twist: null, lava: null, hopAt: -9, cd: null };
+const fpMe = () => gameStarted && !BN.out && !cupboardHidden && !jumpscare.active && !BN.me;
+function fpThrow(from, r, up) { if (!fpMe() || elapsed < FPE.hopAt) return; const f = playerFeet(_fpB), dx = f.x - from.x, dz = f.z - from.z, d = Math.hypot(dx, dz) || 1; if (d > r || Math.abs(f.y - from.y) > r + 1.5) return; FPE.hopAt = elapsed + 1; launchPlayer(dx / d * 6, up, dz / d * 6); for (let i = 0; i < 2; i++) bnBuzz(i, 0.7, 160); }
+const meteorAt = i => { const R = seeded(i * 7919 + 13); return { x: (R() - 0.5) * 70, z: -2 + R() * 34, s: 0.9 + R() * 0.8, a: R() * 6.28 }; }, METEOR = { every: 0.9, fall: 1.5 };
+function meteorStep() {   // burning rocks out of the sky
+  const on = fpOn('meteor'), E = FPE; if (!on) { if (E.rock) E.rock.visible = false; E.mi = -1; return; }
+  if (!E.rock) { const g = [WET_PAINT(new THREE.IcosahedronGeometry(1, 1), 0x2f2622, 0.3), WET_PAINT(new THREE.ConeGeometry(0.86, 5.5, 9, 1, true).translate(0, 3.1, 0), 0xff8a1f, 0.1), WET_PAINT(new THREE.ConeGeometry(0.52, 4, 9, 1, true).translate(0, 2.4, 0), 0xffd84a, 0.1)].map(q => { const k = q.index ? q.toNonIndexed() : q; k.deleteAttribute('uv'); return k; }); E.rock = new THREE.InstancedMesh(mergeGeometries(g), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), 4); E.rock.instanceMatrix.setUsage(THREE.DynamicDrawUsage); E.rock.frustumCulled = false; scene.add(E.rock); }
+  const T = fpAge('meteor') - 1, i1 = Math.floor(T / METEOR.every); let n = 0; E.rock.visible = true;
+  for (let i = Math.max(0, i1 - 3); i <= i1; i++) { const m = meteorAt(i), k = (T - i * METEOR.every) / METEOR.fall; if (k < 0 || k >= 1) continue; const h = 62 * (1 - k); _fpA.set(m.x + Math.cos(m.a) * h * 0.45, YARD_Y + h, m.z + Math.sin(m.a) * h * 0.45); _fpQ.setFromUnitVectors(_fpB.set(0, 1, 0), _fpC.set(Math.cos(m.a) * 0.45, 1, Math.sin(m.a) * 0.45).normalize()); E.rock.setMatrixAt(n++, _fpM.compose(_fpA, _fpQ, _fpS.setScalar(m.s))); }
+  E.rock.count = n; E.rock.instanceMatrix.needsUpdate = true;
+  const hit = Math.floor((T - METEOR.fall) / METEOR.every); if (E.mi < 0 && hit >= 0) E.mi = Math.max(0, hit); while (E.mi >= 0 && E.mi <= hit) { const m = meteorAt(E.mi++); if (hit - E.mi > 1) continue; const y = groundHeightAt(m.x, m.z, 40, 60) ?? YARD_Y; _fpA.set(m.x, y + 0.6, m.z); fpBlast(_fpA, '#4a3a30', 2.1); fpThrow(_fpA.set(m.x, y, m.z), 5, 9); }
+}
+const TOY = { n: 14, every: 0.62, life: 8.6 };
+function toyModels() {   // the loose things of the house, as big as cars
+  const l = [], seen = new Set(); for (const t of throwables) { if (t.tool || t.r < 0.07 || t.r > 0.4 || l.length > 6) continue; const parts = []; t.obj.updateMatrixWorld(true); const inv = t.obj.matrixWorld.clone().invert(); let tri = 0, key = ''; t.obj.traverse(o => { if (o.isMesh && !o.userData.isCollider && !Array.isArray(o.material)) { parts.push(o); key += o.geometry.uuid; tri += (o.geometry.index?.count || o.geometry.attributes.position.count) / 3; } }); if (!parts.length || parts.length > 3 || tri > 2500 || seen.has(key)) continue; seen.add(key);
+    const g = new THREE.Group(); for (const o of parts) { const m = new THREE.Mesh(o.geometry, o.material); m.matrixAutoUpdate = false; m.matrix.copy(inv).multiply(o.matrixWorld); g.add(m); } const c = new THREE.Box3().setFromObject(g).getCenter(new THREE.Vector3()), k = 1.35 / t.r, w = new THREE.Group(); g.position.copy(c).multiplyScalar(-k); g.scale.setScalar(k); w.add(g); l.push(w); }
+  return l;
+}
+function toyStep() {   // giant toys bounce down the street
+  const on = fpOn('items'), E = FPE; if (!on) { if (E.toys) { for (const o of E.toys) scene.remove(o); E.toys = null; } return; }
+  if (!E.toys) { const M = toyModels(); if (!M.length) return; E.toys = Array.from({ length: TOY.n }, (_, i) => { const o = M[i % M.length].clone(); o.visible = false; scene.add(o); return o; }); }
+  const T = fpAge('items') - 0.5, i1 = Math.floor(T / TOY.every); E.toys.forEach(o => o.visible = false);
+  for (let i = Math.max(0, i1 - TOY.n + 1); i <= i1; i++) { const t = T - i * TOY.every; if (t < 0 || t > TOY.life) continue; const R = seeded(i * 6151 + 5), o = E.toys[i % TOY.n], x0 = (R() - 0.5) * 38, z0 = 9 + R() * 17, vx = (R() - 0.5) * 5, vz = (R() - 0.5) * 2.4, sp = 1 + R() * 3, r = 1.35; let y = 40 - 13 * t * t, h = t; if (y < 0) { h = t - Math.sqrt(40 / 13); let v = 15.5; for (let b = 0; b < 9 && h > v / 13; b++) { h -= v / 13; v *= 0.72; } y = Math.max(0, v * h - 13 * h * h); }
+    o.visible = true; o.position.set(x0 + vx * t, YARD_Y + r * 0.92 + y, z0 + vz * t); o.rotation.set(t * sp, i, t * sp * 0.7); o.scale.setScalar(Math.min(1, (TOY.life - t) * 2)); if (y < 2.5) fpThrow(_fpA.set(o.position.x, o.position.y - r, o.position.z), 2.1, 7); }
+}
+function twistStep(dt) {   // a tornado goes up and down the street; whoever gets in is thrown high up
+  const on = fpOn('twist'), E = FPE; if (!on) { if (E.twist) { E.twist.m.visible = false; for (const o of E.twist.toys) o.visible = false; } return; }
+  if (!E.twist) { const N = 520, b = new THREE.CircleGeometry(0.5, 5), g = new THREE.InstancedBufferGeometry(), a = new Float32Array(N * 4), R = seeded(3); g.index = b.index; g.setAttribute('position', b.attributes.position); for (let i = 0; i < N; i++) a.set([R(), R() * 6.283, 0.6 + R() * 0.8, R()], i * 4); g.setAttribute('aT', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = N;
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { T: { value: 0 }, dkK: { value: DARK.k } }, vertexShader: `attribute vec4 aT; uniform float T; uniform vec4 dkK; varying vec3 vC; void main() { float h = fract(aT.x + T * 0.11 * aT.z), H = h * 26.0, r = (0.7 + 7.5 * h * h + 0.5 * sin(H * 0.7 - T * 2.0)) * (0.85 + 0.3 * aT.w), a = aT.y + T * (5.2 - 3.0 * h) * aT.z; vec3 c = vec3(cos(a) * r + sin(H * 0.25 + T) * h * 2.5, H, sin(a) * r + cos(H * 0.2 + T * 0.8) * h * 2.0); float s = (0.35 + 1.5 * h) * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.86, 1.0, h));
+      vec4 m = modelViewMatrix * vec4(c, 1.0); m.xy += position.xy * s * vec2(1.5, 0.75); vC = mix(vec3(0.42, 0.36, 0.3), vec3(0.66, 0.65, 0.68), h * 0.8 + 0.3 * aT.w) * dkK.rgb; gl_Position = projectionMatrix * m; }`, fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.0); }' })); m.frustumCulled = false; scene.add(m); E.twist = { m, toys: toyModels().slice(0, 5) }; for (const o of E.twist.toys) scene.add(o); }
+  const T = fpAge('twist'), P = E.twist.m.position.set(30 * Math.sin(T * 0.16), YARD_Y, ROAD_Z + 4 * Math.sin(T * 0.31)); E.twist.m.visible = true; E.twist.m.material.uniforms.T.value = T; E.twist.m.scale.setScalar(Math.min(1, 0.05 + T * 0.4));
+  E.twist.toys.forEach((o, i) => { const h = (T * 0.05 + i * 0.21) % 1, a = T * (2.6 - h) + i * 1.9, r = 1.5 + 7 * h * h; o.visible = true; o.position.set(P.x + Math.cos(a) * r, P.y + 2 + h * 20, P.z + Math.sin(a) * r); o.rotation.set(T * 2 + i, T * 1.3, i); o.scale.setScalar(0.55 * Math.min(1, h * 12, (1 - h) * 8)); });
+  if (fpMe() && !inBasement(playerFeet(_fpB))) { const dx = P.x - _fpB.x, dz = P.z - _fpB.z, d = Math.hypot(dx, dz); if (d < 2.6 && _fpB.y < 6 && elapsed > FPE.hopAt) { FPE.hopAt = elapsed + 2.5; launchPlayer(-dz / d * 4 + dx * 0.6, 15, dx / d * 4 + dz * 0.6); mpNotice('The tornado got you!'); for (let i = 0; i < 2; i++) bnBuzz(i, 0.8, 300); } else if (d < 11 && d > 2.6 && Math.abs(_fpB.y - YARD_Y) < 4) { const k = 7 * (1 - d / 11) * dt; gorilla.velocity.x += dx / d * k; gorilla.velocity.z += dz / d * k; } }
+}
+function lavaStep() {   // the floor is lava: outside you hop, in a house or on top of something you're safe
+  const on = fpOn('lava'), E = FPE; if (!on) { if (E.lava) E.lava.visible = false; return; }
+  if (!E.lava) { E.lava = new THREE.Mesh(new THREE.PlaneGeometry(150, 130, 1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: { T: { value: 0 }, dkK: { value: DARK.k } }, vertexShader: 'varying vec2 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float T; uniform vec4 dkK; varying vec2 vP; float n(vec2 p) { return sin(p.x + sin(p.y * 0.7 + T * 0.5)) * sin(p.y * 1.1 + sin(p.x * 0.8 - T * 0.4)); }
+      void main() { float a = n(vP * 0.55) + 0.55 * n(vP * 1.35 + 4.0) + 0.2 * n(vP * 3.1); vec3 c = mix(vec3(1.0, 0.36, 0.04), vec3(1.0, 0.74, 0.16), smoothstep(-0.1, 0.9, a)); c = mix(vec3(0.42, 0.07, 0.02), c, smoothstep(-0.75, -0.35, a)); gl_FragColor = vec4(c * dkK.rgb, 1.0); }` })); E.lava.position.set(0, 0, 12); scene.add(E.lava); }
+  const T = fpAge('lava'), up = Math.min(1, Math.max(0, (T - 3) / 1.5)); E.lava.visible = T > 2.5; E.lava.material.uniforms.T.value = T; E.lava.position.y = YARD_Y - 0.5 + 0.68 * up; if (up < 1 || !fpMe() || BN.home && elapsed < 4) return;
+  const f = playerFeet(_fpB), hands = gorilla.hands.some(h => h.present && h.last.y < YARD_Y + 0.24); if (f.y > YARD_Y - 1.5 && (f.y < YARD_Y + 0.22 || hands && f.y < YARD_Y + 0.6) && elapsed > FPE.hopAt) { const c = hbIn(f, -1.5) && !HB.gone; if (c) return; FPE.hopAt = elapsed + 0.7; launchPlayer(gorilla.velocity.x * 0.4 + (Math.random() - 0.5) * 2, 8.5, gorilla.velocity.z * 0.4 + (Math.random() - 0.5) * 2); for (let i = 0; i < 2; i++) bnBuzz(i, 0.6, 120); }
+}
+function fpCount(n = 10) {   // a big sign in the sky counts down, for the start of an event
+  const E = FPE; if (E.cd) { scene.remove(E.cd.m); E.cd.m.material.map.dispose(); E.cd.m.material.dispose(); } const c = document.createElement('canvas'); c.width = 512; c.height = 384; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.Mesh(new THREE.PlaneGeometry(28, 21), new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false, side: THREE.DoubleSide })); m.position.set(0, 35, -14); scene.add(m); E.cd = { m, c, end: elapsed + n + 0.99, last: -1 };
+}
+function fpCountStep() {
+  const C = FPE.cd; if (!C) return; const n = Math.max(0, Math.floor(C.end - elapsed)); if (n !== C.last) { C.last = n; const g = C.c.getContext('2d'); g.fillStyle = '#5a3d22'; g.fillRect(0, 0, 512, 384); g.fillStyle = '#f1e8d2'; g.fillRect(16, 16, 480, 352); g.fillStyle = '#e0b52c'; g.fillRect(16, 16, 480, 30); g.fillRect(16, 338, 480, 30); g.fillStyle = '#1b1712'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${n ? 270 : 220}px ${UI_FONT.marker}`; g.fillText(n ? String(n) : 'GO!', 256, 204); C.m.material.map.needsUpdate = true; if (!n) { modFireworks([-8, 6, 4]); modFireworks([8, 6, 4]); } }
+  C.m.lookAt(camera.getWorldPosition(_fpA)); const k = C.end - elapsed; C.m.scale.setScalar(k < -3 ? Math.max(0.001, 1 - (-3 - k) * 2) : 1); if (k < -3.5) { scene.remove(C.m); C.m.material.map.dispose(); C.m.material.dispose(); FPE.cd = null; }
+}
+function fpOnNet(m, from) { if (m.k === 'fp') fpSet(m.s, from); else if (m.k === 'gun') gunHit(m, from); else if (m.k === 'boom') houseBoom(Math.max(0, +m.g || 0)); else if (m.k === 'fpcd') fpCount(THREE.MathUtils.clamp(Math.trunc(+m.n) || 10, 3, 60)); }
+function fpNewcomer(to) { if (FP.by === 'me') mpSend({ t: 'mm', k: 'fp', s: fpState() }, to); if (HB.gone && HB.t < HB.secs - 3) mpSend({ t: 'mm', k: 'boom', g: r2(HB.t) }, to); }
+function fpStep(dt) {
+  if (FP.by && FP.by !== 'me' && !MP.peers.has(FP.by)) fpSet({}, null); if (FP.by === 'me' && !STAFF.ok) fpSet({}, null);
+  fpDancers(); meteorStep(); toyStep(); twistStep(dt); lavaStep(); fpCountStep(); gunStep(dt); fpxStep(dt); hbStep(dt); if (elapsed < FP.nbAt && activeEnemy && !HB.gone) activeEnemy.visible = false; else if (FP.nbAt > 0 && !HB.gone) { FP.nbAt = -9; if (activeEnemy) activeEnemy.visible = !(ROOM.peace || BN.on); }
+}
+function fpMenu(grid) {
+  const on = (k, yes, no = '') => () => { VMENU.note = fpFlip(k) ? yes : no; };
+  grid([
+    ['Desert Eagle', !!MOD.gun, () => { MOD.gun = !MOD.gun; if (MOD.gun) gunLoad(); VMENU.note = MOD.gun ? 'Close the menu, point and pull the trigger. Shoot his house!' : ''; }, UI_RED],
+    ['Giant dancer', fpOn('big'), on('big', 'He gets up behind the house. Everybody here sees him.'), '#7a3c8c'],
+    ['Dance crew', fpOn('crew'), on('crew', 'Five Neighbors dance on the street.'), '#7a3c8c'],
+    ['Next dance', false, () => { FP.shift = FP.shift + 1 & 1023; if (FP.by === 'me') modSend('fp', { s: fpState() }); VMENU.note = fpOn('big') || fpOn('crew') ? 'Next dance!' : 'First let somebody dance.'; }, '#7a3c8c'],
+    ['Blow up the house', HB.gone, () => { if (HB.gone) { VMENU.note = 'It is already gone.'; return; } houseBoom(); modSend('boom'); VMENU.note = 'BOOM! It comes back in 15 seconds.'; }, UI_RED],
+    ['Meteor shower', fpOn('meteor'), on('meteor', 'Look out! They throw you, but nobody dies.'), '#c0612b'],
+    ['Giant toys', fpOn('items'), on('items', 'Things as big as cars fall on the street.'), '#c0612b'],
+    ['Tornado', fpOn('twist'), on('twist', 'It goes up and down the street.'), '#2b5d8a'],
+    ['The floor is lava', fpOn('lava'), on('lava', 'In 3 seconds! Houses are safe.'), '#c0612b'],
+    ['Count down from 10', false, () => { fpCount(10); modSend('fpcd', { n: 10 }); VMENU.note = 'A big sign in the sky, and fireworks at the end.'; }, '#2e7d46'],
+    ['Count down from 30', false, () => { fpCount(30); modSend('fpcd', { n: 30 }); VMENU.note = 'A big sign in the sky, and fireworks at the end.'; }, '#2e7d46'],
+    ['Fun+ off', false, () => { MOD.gun = false; fpSet({}, 'me'); modSend('fp', { s: {} }); VMENU.note = 'Everything is back to normal.'; }],
+  ]);
+}
+const MOD_PAGES = ['mod', 'funp', 'fun2', 'dis', 'modpl', 'bnm', 'srv', 'room', 'keys', 'me', 'modsafe'];
 MOD.hideBadge = (() => { try { return localStorage.getItem('hngt_hidebadge') === '1'; } catch (_) { return false; } })();
 function modNick(name) {   // staff: another name to be seen with. It stays, in every lobby and after a restart, until they switch back.
   MP.me.name = name || PROFILE.name || MP.me.name; MOD.nick = !!name; if (MP.joined) mpSendPose(true);
@@ -8586,6 +8917,7 @@ function modMenuToggle() {
 function modOnNet(m, from) {
   const p = MP.peers.get(from); if (!p?.staff || typeof m.k !== 'string') return;   // only a proven owner/moderator
   switch (m.k) {
+    case 'fp': case 'gun': case 'boom': case 'fpcd': fpOnNet(m, from); break;
     case 'sp': modOnSp(from, m.l); break;
     case 'dis': modSetDis(m.s, from); break;
     case 'nbto': if (MP.isHost()) modNbTo(m.p, from); break;
@@ -8628,7 +8960,7 @@ function repHistory(m, from) {   // staff: the list a player's game sent back
     repInboxAdd({ id: repStr(r.by, 12) + '>' + p.pid, pid: p.pid, name: p.name, why: r.why, by: r.by, byName: r.byName || 'a player', room: 'saved on their game', at: +r.at || Date.now() }, true);
   if (VMENU.open) vmDraw();
 }
-function modPeerLeft(id) { modClearSpawns(id); if (MOD.disBy === id) modSetDis({}, null); if (MOD.fxBy === id) modSetFx({}, null); }
+function modPeerLeft(id) { modClearSpawns(id); if (MOD.disBy === id) modSetDis({}, null); if (MOD.fxBy === id) modSetFx({}, null); if (FP.by === id) fpSet({}, null); }
 function socWhere() { return MP.joined ? { code: MP.code || null, pub: MP.isPublic === true, idx: MP.lobbyIndex, n: MP.count() } : null; }
 async function socInboxOpen() {   // your own little room, where friends ask where you are
   if (SOCIAL.inbox || SOCIAL.inboxOpening || MP.mode === 'off') return;
@@ -8688,6 +9020,13 @@ async function socJoinFriend(pid) {
    nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'staff-funp', staff: true, date: 'Dec 28', title: 'Mod menu: Fun+', lines: [
+    'New page for live events: Fun+. Everybody in your server sees it.',
+    'Desert Eagle: close the menu, point, pull the trigger. Shoot his house and it explodes!',
+    'The giant Neighbor dances behind the house, and his crew on the street. Next dance = another one.',
+    'Also: meteors, giant toys, a tornado, the floor is lava, and a big countdown in the sky.',
+    'Fun+ off stops it all.',
+  ] },
   { id: 'up-122', date: 'Dec 28', title: 'Patch 1.2.2', lines: [
     'Added anti-cheat. Cheaters who fly get banned for 14 days.',
     'The basement is 3 times as big! 6 valves, maps on the walls, and deep water that slows you down.',
@@ -9152,7 +9491,7 @@ function vmDraw() {
     // the mod menu: Fun / Disasters / Safety
     if (!STAFF.ok) { VMENU.page = 'main'; return vmDraw(); }
     title('Mod Menu'); VMENU.modPage = VMENU.page;
-    [['mod', 'Fun'], ['fun2', 'Party'], ['dis', 'Disasters'], ['modpl', 'Players'], ['bnm', 'Neighbor'], ['srv', 'Servers'], ['room', 'Room'], ['keys', 'Keys'], ['me', 'Me'], ['modsafe', 'Safety']].forEach(([pg, n], i) => vmButton(44 + i * 94, 140, 90, 72, n, () => { VMENU.page = VMENU.modPage = pg; VMENU.note = ''; vmDraw(); }, { col: VMENU.page === pg ? '#7a3c8c' : UI_INK, tight: true }));
+    [['mod', 'Fun'], ['funp', 'Fun+'], ['fun2', 'Party'], ['dis', 'Disasters'], ['modpl', 'Players'], ['bnm', 'Neighbor'], ['srv', 'Servers'], ['room', 'Room'], ['keys', 'Keys'], ['me', 'Me'], ['modsafe', 'Safety']].forEach(([pg, n], i) => vmButton(43 + i * 85.5, 140, 82, 72, n, () => { VMENU.page = VMENU.modPage = pg; VMENU.note = ''; vmDraw(); }, { col: VMENU.page === pg ? '#7a3c8c' : UI_INK, tight: true }));
     const grid = items => items.forEach(([label, on, act, col], i, { length }) => vmButton(60 + (i % 3) * 308, 226 + Math.floor(i / 3) * (length > 18 ? 83 : 96), 292, length > 18 ? 74 : 84, (on ? '✓ ' : '') + label, () => { act(); vmDraw(); }, { col: on ? '#2e6b3c' : col }));
     const D = MOD.dis, tog = (k, msg) => () => { MOD[k] = !MOD[k]; modApplyWorld(); VMENU.note = MOD[k] ? msg : ''; };
     if (VMENU.page === 'mod') {
@@ -9179,6 +9518,7 @@ function vmDraw() {
         ['Super spawn', false, () => { for (let i = 0; i < 4; i++) modSpawn(i % 2 ? 'fred' : 'nb'); VMENU.note = 'Two Neighbors and two Fredbears!'; }, '#7a3c8c'],
         ['All fun off', false, () => { for (const k of ['fly', 'arms', 'plat', 'speed', 'lowg', 'tp']) MOD[k] = false; if (NB.on) nbToggle(); MOD.undet = MOD.xray = false; if (MOD.invis) { MOD.invis = false; modSend('invis', { v: 0 }); } if (MOD.rainbow) { MOD.rainbow = false; setPlayerColor(RIG.color); } modApplyWorld(); VMENU.note = 'Back to normal.'; }],
       ]);
+    } else if (VMENU.page === 'funp') { fpMenu(grid);
     } else if (VMENU.page === 'fun2') {
       const F = MOD.fx, all = (k, x, note, me) => () => { modSend(k, x); me?.(); VMENU.note = note; };
       grid([
@@ -9313,7 +9653,7 @@ function vmDraw() {
         if (!ROLES[q.pid]) vmButton(W - 152, y + 8, 82, 58, 'Ban', () => { VMENU.page = 'ban'; VMENU.banT = { pid: q.pid, name: q.name }; VMENU.banBack = 'modsafe'; vmDraw(); }, { col: UI_RED, small: true });
       });
     }
-    sub(VMENU.note || (VMENU.page === 'dis' ? 'Disasters happen for everyone in the lobby.' : VMENU.page === 'mod' ? 'Press B to open or close. Green = on.' : VMENU.page === 'fun2' ? 'Everybody in the lobby sees these.' : VMENU.page === 'srv' ? 'Purple = private. You can see single players, but not join them.' : VMENU.page === 'keys' ? 'Pick how many, then who gets them.' : VMENU.page === 'me' ? 'Your new name stays until you switch back.' : 'Title = a line above their name. Name = reset a rude username.'), 834, VMENU.note ? '#2e6b3c' : UI_PENCIL);
+    sub(VMENU.note || (VMENU.page === 'dis' ? 'Disasters happen for everyone in the lobby.' : VMENU.page === 'mod' ? 'Press B to open or close. Green = on.' : VMENU.page === 'fun2' || VMENU.page === 'funp' ? 'Everybody in the lobby sees these.' : VMENU.page === 'srv' ? 'Purple = private. You can see single players, but not join them.' : VMENU.page === 'keys' ? 'Pick how many, then who gets them.' : VMENU.page === 'me' ? 'Your new name stays until you switch back.' : 'Title = a line above their name. Name = reset a rude username.'), 834, VMENU.note ? '#2e6b3c' : UI_PENCIL);
     vmButton(312, 872, 400, 88, 'Close', () => vmToggle(false));
   } else if (VMENU.page === 'players') {
     // everyone in your lobby: tap a player for Mute, Add friend, Report (and Ban for staff)
@@ -10749,7 +11089,7 @@ const PSEND = { slow: '', slowAt: -1e9, last: null };
 const poseSlow = () => ({ n: MP.me.name, id: PROFILE.pid, pv: MP.isPublic === false ? 1 : MP.isPublic ? 0 : undefined, c: MP.me.color, cs: cosString(cosMine()), tt: titleSay(), rp: Object.keys(SOCIAL.gotreps).length || undefined, vr: renderer.xr.isPresenting ? 1 : 0, mz: mazeSays() && MAZE.seed || undefined, mc: voiceMine(), vo: mazeSays() && WET.open === MAZE.seed && !BN.on ? WET.t : undefined, vp: mazeSays() ? wetTell() : undefined });
 const POSE_SLOW = ['n', 'id', 'pv', 'c', 'cs', 'tt', 'rp', 'vr', 'mz', 'mc', 'vo', 'vp'];
 function poseSame(a, b) {   // nothing you could see has moved
-  if (!a || a.hid !== b.hid || a.bn !== b.bn || a.bs !== b.bs || a.bo !== b.bo || a.ud !== b.ud || a.fl !== b.fl || a.hb !== b.hb || a.nb !== b.nb || a.hl.length !== b.hl.length || a.hl.some((v, i) => v !== b.hl[i])) return false;
+  if (!a || a.hid !== b.hid || a.bn !== b.bn || a.bs !== b.bs || a.bo !== b.bo || a.ud !== b.ud || a.fl !== b.fl || a.gn !== b.gn || a.hb !== b.hb || a.nb !== b.nb || a.hl.length !== b.hl.length || a.hl.some((v, i) => v !== b.hl[i])) return false;
   for (const [k, e] of [['h', 0.012], ['f', 0.012], ['l', 0.012], ['r', 0.012], ['q', 0.012], ['lq', 0.02], ['rq', 0.02], ['lc', 0.12], ['rc', 0.12]]) { const x = a[k], y = b[k]; if (!x !== !y) return false; if (x) for (let i = 0; i < x.length; i++) if (Math.abs(x[i] - y[i]) > e) return false; }
   return true;
 }
@@ -10764,7 +11104,7 @@ function mpPoseMessage(full = true) {
   const hand = k => inXR && _rigPos[k] ? _rigPos[k].toArray().map(r2) : 0;
   const hq = k => inXR && _rigQuat[k] ? [_rigQuat[k].x, _rigQuat[k].y, _rigQuat[k].z, _rigQuat[k].w].map(r3) : 0;
   return { t: 'p', hl: throwables.flatMap((t, i) => t.held >= 0 ? [i] : []), ...(undetected() ? { ud: 1 } : {}), h: _mpHead.toArray().map(r2), f: _mpFeet.toArray().map(r2), q: [q.x, q.y, q.z, q.w].map(r3),
-           l: hand(0), r: hand(1), lq: hq(0), rq: hq(1), lc: [_rigCurl[0].i, _rigCurl[0].m, _rigCurl[0].t].map(v => Math.round(v * 10) / 10), rc: [_rigCurl[1].i, _rigCurl[1].m, _rigCurl[1].t].map(v => Math.round(v * 10) / 10), hid: (cupboardHidden || !gameStarted || jumpscare.active || BN.out) ? 1 : 0, hb: STAFF.ok && MOD.hideBadge ? 1 : 0, nb: STAFF.ok && NB.on ? 1 : undefined, bn: BN.me ? BN.jump || BN.air ? 2 : 1 : undefined, bs: BN.me && elapsed < BN.stunUntil ? 1 : undefined, bo: BN.out ? 2 : BN.safe ? 1 : undefined, fl: flashSays(), gt: Math.round(elapsed * 10) / 10, ...(full ? poseSlow() : {}) };
+           l: hand(0), r: hand(1), lq: hq(0), rq: hq(1), lc: [_rigCurl[0].i, _rigCurl[0].m, _rigCurl[0].t].map(v => Math.round(v * 10) / 10), rc: [_rigCurl[1].i, _rigCurl[1].m, _rigCurl[1].t].map(v => Math.round(v * 10) / 10), hid: (cupboardHidden || !gameStarted || jumpscare.active || BN.out) ? 1 : 0, hb: STAFF.ok && MOD.hideBadge ? 1 : 0, nb: STAFF.ok && NB.on ? 1 : undefined, bn: BN.me ? BN.jump || BN.air ? 2 : 1 : undefined, bs: BN.me && elapsed < BN.stunUntil ? 1 : undefined, bo: BN.out ? 2 : BN.safe ? 1 : undefined, fl: flashSays(), gn: gunSays(), gt: Math.round(elapsed * 10) / 10, ...(full ? poseSlow() : {}) };
 }
 function mpSendPose(force = false, to = null) {
   const now = performance.now();
@@ -10874,7 +11214,7 @@ function mpOnMessage(m, from) {
     case 'tv': tvSetOn(!!m.on, true); break;
     case 'f': if (ROOM.peace) break; if (MP.isPublic === true && !MP.peers.get(from)?.staff) break; if (!!m.on !== fredbearMode) setFredbearMode(!!m.on, true); break;
     case 'c': {   // someone was caught: the Neighbor goes back to patrolling
-      const p = MP.peers.get(from); const by = Object.hasOwn(DIED, m.w) ? m.w : null; if (BN.me && !by) { BN.caught++; if (bnPays() && p) { statAdd('k'); dayAdd(0, 1, 0); } } mpNotice(`${p ? p.name : 'A player'} ${by ? DIED[by][1] : 'was caught!'}${BN.me && !by ? ` (${bnScore()})` : ''}`); if (p) bloodPeer(p, Array.isArray(m.v) && m.v.length === 3 && m.v.every(Number.isFinite) ? new THREE.Vector3().fromArray(m.v).clampLength(0, 26) : null); if (by) break;
+      const p = MP.peers.get(from); const by = Object.hasOwn(DIED, m.w) ? m.w : null; if (BN.me && !by) { BN.caught++; if (bnPays() && p) { statAdd('k'); dayAdd(0, 1, 0); } } mpNotice(`${p ? p.name : 'A player'} ${by ? DIED[by][1] : 'was caught!'}${BN.me && !by ? ` (${bnScore()})` : ''}`); if (p && by === 'gun') gunBurst(p); else if (p) bloodPeer(p, Array.isArray(m.v) && m.v.length === 3 && m.v.every(Number.isFinite) ? new THREE.Vector3().fromArray(m.v).clampLength(0, 26) : null); if (by) break;
       if (MP.isHost()) enemyCalm();
       cloneCalm(from);
       break;
