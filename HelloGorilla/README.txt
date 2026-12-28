@@ -454,6 +454,8 @@ Cosmetics (Y menu > Cosmetics)
   https://sketchfab.com/3d-models/hello-neighbor-car-550212f90e464ad6a7cf6c5ad2d29ac8
   "Peanut Butter" by KKarlie (the peanut butter jar; its lid has fewer points here)
   https://sketchfab.com/3d-models/peanut-butter-c76c5972b4ff4517ab03539cfadef99c
+  "Hello Neighbor Flash Light" by Juandaneitor master (the flashlight in a blackout)
+  https://sketchfab.com/3d-models/hello-neighbor-flash-light-47bc650c98d34fe7bea5ca8aba63166f
 - Sounds of the flooded basement: the water, the valve, the fish's motor and its jaws are real recordings from
   Meta's Oculus Audio Pack (CC BY 4.0), cut and looped; the splash is a free recording (CC0).
 
@@ -763,7 +765,7 @@ THE BIG UPDATE, December 26 (newest: where it says something else above, this is
     play together (that would need a paid relay server).
   - FPS counter: only the numbers, no background.
 
-UPDATE 1.2.1, December 27 (newest: where it says something else above, this is right)
+UPDATE 1.2.1, December 27
   - Basement: knee-deep water (WET in index.html) and a fish that catches whoever it touches. Turning the valve in the maze
     lets the water out, stops the fish and unlocks the exit. Before that the door says "Door is trapped by the water!".
   - Be the Neighbor: 3 lives each round, then you watch; they don't count once the basement is open. Stunned 3 times: he
@@ -778,3 +780,19 @@ UPDATE 1.2.1, December 27 (newest: where it says something else above, this is r
   - Camera: films in the background (a worker), costs nothing while nobody looks through it. Render scale from 30%.
   - Cosmetics: every one was fitted again (COS_PUT); the models are the same. New: peanut butter.
   - Update message: comes back on the screen every minute until you have the update.
+
+PATCH 1.2.2, December 28 (newest: where it says something else above, this is right)
+  - Leaving: headset off, battery dead or game closed for 12 seconds = out of the server (AWAY in index.html). Back within
+    2 minutes = the same server again. 2 minutes without moving = your own world, with a warning 20 seconds before.
+  - Anti-cheat (FLY in index.html): whoever stays more than 28 m up without standing on anything (the Neighbor's roof is
+    at 20 m) and isn't staff is banned for 14 days, "You were banned due to cheating". The other players' games notice it
+    too, take the cheater out and report it. Staff can take a ban back: Reports, Unban. It can't stop somebody who changes
+    the whole game on their own headset from playing alone, but the others don't let them in any more.
+  - Banned for cheating: the whole game is dark red and broken for as long as the ban lasts (CHEAT in index.html). Bursts of
+    shaking and tearing, every sound at once (quietly), somebody runs at you. Nothing flashes quickly.
+  - Blackout (mod menu): really dark, no name tags, everybody has a flashlight. The trigger of that hand turns it on.
+  - Basement: the maze is 14 x 14 with halls, 6 valves (WET.N) and maps on the walls. The water stands up to just under your
+    chin and slows you down. Every valve lets a sixth of it out; with all six open the fish stops and the exit unlocks.
+  - Our Discord: a 3D logo on the lawn in front of your house. Point at it and press the trigger: it opens in the browser.
+    The outline of the logo is from simple-icons (CC0).
+  - Fredbear has no footstep sounds.
