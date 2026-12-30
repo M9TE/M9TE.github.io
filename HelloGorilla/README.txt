@@ -832,3 +832,20 @@ UPDATE 1.3, December 28 (newest: where it says something else above, this is rig
     in one home shares that one!). There is no server, so somebody who rewrites the whole game can still play alone.
   - Longer list of names that aren't allowed. The Discord logo asks first. Loading screen, render scale at once, dirty toilet,
     closets only open from the front.
+
+UPDATE 1.3.1, December 30 (newest: where it says something else above, this is right)
+  - Speedrun (SR in index.html): alone, 3 seconds to get ready, a timer until you are out of the basement. The seed decides the
+    keys and the maze. Confirmed and unconfirmed runs; the owner and co-owners move them.
+  - Bans go for the headset (PASS): the app tells the game which headset it is, as a signed fingerprint, never the number itself.
+    Multiplayer is only in the app. There is no server, so nothing is ever 100 percent safe, but a new account, another internet
+    connection or deleted cookies don't help any more.
+  - The Neighbor doesn't stalk any more. Cars: 1 in 10 is a lot of traffic, 1 in 100 Neighbor Traffic, 1 in 1000 a crash into the house.
+  - Basement: clear water that stays inside, darker, with shading. Better gore and blood. No arm stuck on the edge of a roof.
+  - Moderators have limits (MOD_NO); the owner and co-owners have a Database page and can make moderators.
+  - Fun+ (fun mods, FP_KEYS): Ten-Thousand Milks, Concert, Nicky Happy, Rampager, Conga line, Neighbor tower, Tiny Neighbors, Violent
+    Neighbor, Farting Neighbor, Big head. Weapons (WEP): shovel, bowling cannon, milk launcher, fart blaster, meteor broom.
+    models_fast/nb_crowd.bin: the Neighbor with fewer triangles, for crowds.
+  - Things with the same shape and look are drawn together (TWIN). They look exactly the same as before.
+  - Sounds, all CC0: party_band.ogg is put together for this game from real instruments (VSCO 2 Community Edition: tuba, trombone,
+    horn; drum, claps and tambourine from a CC0 sound pack); crowd.ogg from OpenGameArt; fart1-3.ogg are real burps from Freesound
+    (FSD50K), slowed down; slam.ogg and milk_splat.ogg from CC0 recordings.
