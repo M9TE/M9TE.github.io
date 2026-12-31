@@ -108,7 +108,7 @@ try { const m = /[#&]hgp=([\w.~-]{100,700})$/.exec(location.hash); if (m) { loca
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261230223732, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20261231003005, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   need: null, home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -7412,9 +7412,10 @@ const ROLES = {   // player ID -> role (owner / mod): a badge on their name tag,
   'HN-DRC9-U9ZX': 'mod',     // nate
   'HN-VFX3-CBFG': 'coowner',   // Co-Owner: everything a moderator can do, with a gold title
   'HN-3XTM-L3BJ': 'mod',
-  'HN-6KAZ-3WLF': 'mod',
+  'HN-6KAZ-3WLF': 'coowner',
   'HN-TXRJ-J7MU': 'mod',
   'HN-3STG-F98B': 'mod',
+  'HN-3TSG-F98B': 'mod',     // the same moderator (the ID was written both ways: the same code works for both)
   'HN-LXDK-T2VX': 'mod',
   'HN-TYZR-AGRQ': 'mod',
 };
@@ -7429,6 +7430,7 @@ const STAFF_PUB = {
   'HN-TYZR-AGRQ': { x: 'llXO5wdBk-j-Fx6sjBuVUXop-KsB-yAdrLpTy5NrQeY', y: 'AZiPenK4IrxR0f7-jtRlDvnEiWjX2cTTLWaykkbQvlc', code: true },   // moderator (a 20-digit code)
   'HN-LXDK-T2VX': { x: 'FP2dN_Dt6HiLQns0Ub79zIY7m2TaMlVCKSPD-9Pzl8s', y: 'KdLIpnWo2riyF4PiL8HWlGwx0--eH5J0lWlfYzNPurE', code: true },   // moderator (a 20-digit code)
   'HN-3STG-F98B': { x: 'kJsTxGfi5dgg9wPYYMC3TKXkbLZ_n0DCo6MQGzVptu8', y: 'dC4496EqP5UWahMR9dBjIt1BfA3FxN1msWN10_sD0xA', code: true },   // moderator (a 20-digit code)
+  'HN-3TSG-F98B': { x: 'WUs676AdA-VlsuuKAoU3Pmy96hHW8i7jzq55GYGvVuI', y: 'FEoPnyA2GPY6z7b17wmBWvO8ghLQWDOkgAV2bZ0p7xI', code: true },   // moderator (a 20-digit code)
   'HN-TXRJ-J7MU': { x: 'zVtgjqr7-01JHbb6uLZ1Un7toWv1ETOuGaaXMyYuZBs', y: 'iZU9HH2CCMWc7QwohNvoPV2CniiBZ0JHi9iC3a3YSIs', code: true },   // moderator (a 20-digit code)
   'HN-XJQZ-XUQV': { x: '5V36FG__idXt2MgRPD2GfjS0hBiVeHs-F-hFIBO0Kds', y: 'FIbof_Yi6Ss5v9F2YJX1b0arj5a8rNpVbzEhpahYtHA', code: true }   // M9TE in the app (its key is a 20-digit code)
 };
