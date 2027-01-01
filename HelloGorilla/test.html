@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>Hello Neighbor: Gorilla Tag</title>
+<script>try { navigator.xr?.addEventListener?.('sessiongranted', () => { window.XR_GRANT = true; }); } catch (_) {}   // (coming from the other Act in VR: this can arrive before the game has loaded)</script>
 <link rel="manifest" href="manifest.webmanifest" />
 <link rel="icon" type="image/png" href="icons/icon-192.png" />
 <style>
@@ -108,11 +109,11 @@ try { const m = /[#&]hgp=([\w.~-]{100,700})$/.exec(location.hash); if (m) { loca
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20261231003005, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20270101035753, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   need: null, home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
-    if (!/^https?:$/.test(location.protocol)) return; this.at = Date.now();
+    if (!/^https?:$/.test(location.protocol) || window.HG_TEST) return; this.at = Date.now();
     const r = await fetch('version.json?t=' + this.at, { cache: 'no-store' }); if (!r.ok) return;
     const j = await r.json(), n = +j.build; if (!(n > 0)) return; this.okAt = Date.now(); if (typeof j.sum === 'string') this.sum = [n, j.sum]; try { if (j.need) localStorage.setItem('hgneed', '1'); else localStorage.removeItem('hgneed'); } catch (_) {} this.need = !!j.need;
     if (n <= this.build || n <= this.next) return; this.found = true; this.say('New update! Loading it...');
@@ -227,7 +228,29 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
+{   // (one block: the browser never forgets what stands outside it, and then the other Act would not fit in memory)
 const TESTS = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !window.HG_PC && new URLSearchParams(location.search).has('gtdebug');   // (tests only: never on the website, or anybody could cheat with it)
+/* ---------- Act 1 and Act 3 ----------
+   Going to the other one stays on this page and in VR: you leave your lobby (the others play on), this Act stops and lets go of
+   everything it has in memory, and then the code of the other Act starts here, with the same picture and the same VR session.
+   Your name, Keys, clothes and friends are the same in both. Every Act has its own lobbies; a lobby's Act is in the name of
+   its room, so the server list knows who plays where. */
+const KEPT = window.ACT_KEEP || null; window.ACT_KEEP = null;   // what the other Act left for this one: the renderer with its VR session
+const LIFE = { gone: false, off: new AbortController(), timers: new Set(), nets: new Set(), gpu: new Set() };
+function setTimeout(f, ms, ...a) { if (LIFE.gone) return 0; const h = window.setTimeout(() => { LIFE.timers.delete(h); f(...a); }, ms); LIFE.timers.add(h); return h; }   // (the game's own timers: they stop with this Act)
+function setInterval(f, ms, ...a) { if (LIFE.gone) return 0; const h = window.setInterval(f, ms, ...a); LIFE.timers.add(h); return h; }
+const clearTimeout = h => { LIFE.timers.delete(h); window.clearTimeout(h); }, clearInterval = clearTimeout;
+function liveOn(target, what, f, o) { target?.addEventListener?.(what, f, { ...(o === true ? { capture: true } : o), signal: LIFE.off.signal }); }
+function netHold(room) { if (LIFE.gone) { try { room.leave(); } catch (_) {} } else LIFE.nets.add(room); return room; }
+{ const C = THREE.ShaderChunk; window.ACT_SHADERS ||= { ...C }; Object.assign(C, window.ACT_SHADERS);   // (each Act changes three.js's shaders in its own way: start from the real ones)
+  const E = THREE.EventDispatcher.prototype, add = window.ACT_ADD ||= E.addEventListener; E.addEventListener = function (k, f) { if (k === 'dispose' && !this.actRef) { Object.defineProperty(this, 'actRef', { value: true, configurable: true }); LIFE.gpu.add(new WeakRef(this)); } return add.call(this, k, f); }; }   // (everything the graphics chip holds for us)
+const ACT = 1;
+const ACT_ROOM = { 1: ['lobby-', 'public-lobby-'], 3: ['act3-code-', 'act3-public-'] };
+const roomOf = (act, code, idx) => code ? ACT_ROOM[act][0] + code : ACT_ROOM[act][1] + (idx || 1), roomAct = room => String(room || '').startsWith('act3-') ? 3 : 1;
+const ACT1_TABS = ['funp', 'fun2', 'dis', 'bnm'], ACT1_MODS = ['Spawn Neighbor', 'Spawn Fredbear', 'Clear my spawns', 'Super spawn', 'Become Neighbor', 'Spawn car', 'Teleport gun'];   // (made for his Act 1 house)
+function actRead() { try { const w = JSON.parse(sessionStorage.getItem('hngt_goto') || 'null'); return w && w.act === ACT && Date.now() - w.at < 600000 ? w : null; } catch (_) { return null; } }
+const actWaiting = () => !!actRead();   // you just came from the other Act
+function actTake() { const w = actRead(); try { sessionStorage.removeItem('hngt_goto'); } catch (_) {} return w; }
 
 // BVH-accelerated raycasts for every collider mesh that has a boundsTree.
 THREE.Mesh.prototype.raycast = acceleratedRaycast; THREE.Sprite.prototype.raycast = () => {};   // (messages in front of your eyes are never in the way: one that came up while the house was still being built stopped the loading)
@@ -258,6 +281,7 @@ const MODEL_PATHS = {
   pictureOval: 'models_fast/hello_neighbor_picture_oval.glb',
   cosCity: 'models_fast/cosmetics_main_city.glb',
   cosJar: 'models_fast/peanut_butter.glb',
+  cosCreator: 'models_fast/finger_painter_badge.glb',
   cosAdmin: 'models_fast/cosmetics_admin_badge_stick.glb',
   pictureRect: 'models_fast/hello_neighbor_picture_rect.glb',
   photo: 'models_fast/hello_neighbor_family_photo.glb',
@@ -1380,7 +1404,7 @@ const Sfx = (() => {
   function volumes() { if (!master) return; const t = audioCtx.currentTime; for (const [b, v] of [[master, 0.9 * SET.master], [fxBus, SET.fx], [musBus, SET.music], [ambBus, SET.amb]]) b.gain.setTargetAtTime(v, t, 0.03); }
   return { need, tune, volumes, get buses() { return { master, fxBus, musBus, ambBus }; }, ensure, engine, get chasePan() { return chasePan; }, play, step, tap, setChase, update, setLoop, nightmare, get night() { return night; }, restartLoop, get loops() { return loops; }, get insideNeighbor() { return insideNeighbor; }, get chaseOn() { return chaseOn; } };
 })();
-window.addEventListener('pointerdown', () => Sfx.ensure(), { once: true });
+liveOn(window, 'pointerdown', () => Sfx.ensure(), { once: true });
 
 /* ====================================================================== */
 
@@ -1474,9 +1498,8 @@ function reportError(err) {
 // Draws a picture on the side (tree cards and so on). VR is switched off for it: it can already be running while the world loads.
 function drawAside(sc, cam) { const on = renderer.xr.enabled; renderer.xr.enabled = false; try { renderer.render(sc, cam); } finally { renderer.xr.enabled = on; } }
 function makeRenderer() {
-  renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer = KEPT?.renderer || new THREE.WebGLRenderer({ antialias:true, alpha:false, powerPreference:'high-performance' });
+  if (!renderer.xr.isPresenting) { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6)); renderer.setSize(window.innerWidth, window.innerHeight); }
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = BRIGHT.out;
@@ -2167,7 +2190,7 @@ function setupScene() {
   setDesktopCamera();
   setupVRControllers();
   buildGorillaBody();
-  window.addEventListener('resize', onResize);
+  liveOn(window, 'resize', onResize);
 }
 function setDesktopCamera() {
   // Non-VR preview: a third-person view of the player from behind.
@@ -2182,8 +2205,9 @@ function setupVRControllers() {
     c.addEventListener('squeezestart',()=>{ if(gameStarted && !cupboardHidden && !camGrab(i) && !BN.out && (BN.me || !keyTryPickup(i))) grabThrowable(i); });
     c.addEventListener('squeezeend',()=>{ camLetGo(i); releaseThrowable(i); });
     const grip=renderer.xr.getControllerGrip(i); trackingSpace.add(grip); grips.push(grip);
-    grip.addEventListener('connected', e=>{ grip.userData.source=padFor(e.data); grip.userData.handedness=e.data.handedness; });
-    grip.addEventListener('disconnected',()=>{ grip.userData.source=null; });
+    grip.addEventListener('connected', e=>{ grip.userData.raw=e.data; grip.userData.source=padFor(e.data); grip.userData.handedness=e.data.handedness; });
+    grip.addEventListener('disconnected',()=>{ grip.userData.source=grip.userData.raw=null; });
+    if (KEPT?.pads[i]) grip.dispatchEvent({ type: 'connected', data: KEPT.pads[i] });   // (from the other Act: they are on already)
     // Visible hands live in world space and are drawn where the hand is stuck,
     // not at the raw controller, exactly like Gorilla Tag's hand followers.
     const follower = new THREE.Mesh(new THREE.SphereGeometry(GT.handRadius*1.6,14,10), new THREE.MeshStandardMaterial({color:0x7a5a46, roughness:.95, flatShading:true}));
@@ -4208,7 +4232,7 @@ async function uploadTextures(root) {
 }
 // The graphics chip gave up (out of memory, or the headset slept): start the page again once instead of staying black.
 function watchGraphics() {
-  renderer.domElement.addEventListener('webglcontextlost', () => {
+  liveOn(renderer.domElement, 'webglcontextlost', () => {
     console.warn('[graphics] context lost'); if (!texturesFreed) return;
     let last = 0; try { last = +sessionStorage.getItem('hngt_gfx') || 0; sessionStorage.setItem('hngt_gfx', Date.now()); } catch (_) {}
     if (Date.now() - last > 60000) setTimeout(() => location.reload(), 500);
@@ -4236,7 +4260,7 @@ async function loadAllModels() {
   };
   await Promise.all(names.map(name => modelSlot(async () => {
     let gltf;
-    if (name === 'neighborAnims' || name === 'cosCity' || name === 'cosAdmin' || name === 'flashlight') { try { gltf = await loadOne(name); } catch (e) { console.warn('[models] optional model missing: ' + name, e); gltf = { animations: [], scene: new THREE.Group() }; } }
+    if (name === 'neighborAnims' || name === 'cosCity' || name === 'cosAdmin' || name === 'cosCreator' || name === 'flashlight') { try { gltf = await loadOne(name); } catch (e) { console.warn('[models] optional model missing: ' + name, e); gltf = { animations: [], scene: new THREE.Group() }; } }
     else gltf = await loadOne(name);
     loaded[name] = gltf; if (name === 'flashlight' && gltf.scene?.children.length) FLASH.model = gltf.scene;
     done++; setLoadProgress(done, `Loaded ${name} · ${done} / ${names.length}`);
@@ -4413,6 +4437,8 @@ function startGame() {
   // Straight into a random multiplayer lobby (single player is in the Y menu). Tests can pick a mode first.
   // (someone without a name of their own makes one first)
   const go = () => { AWAY.moved = performance.now(); if (AWAY.ended && playMode === 'multi' && Date.now() - AWAY.ended > AWAY.BACK) { playMode = null; MP.code = null; MP.isPublic = true; } AWAY.ended = 0;   // (out of VR for long: any server is fine)
+    const from = actTake();
+    if (from && actArrive(from)) { menuHint(); return; }
     if (MP.joined) playMode = 'multi';
     else if (playMode === 'single' || MP.mode === 'off') { playMode = 'single'; mpLeave(); }
     else if (playMode === 'multi') mpJoin();
@@ -6354,7 +6380,7 @@ const COS_LIST = [   // [model node, slot, label, who can have it]
   ['basicearrings', 'face', 'Earrings'],
   ['bowtie', 'neck', 'Bow tie'],
   ['canyonpin', 'pin', 'Canyon pin'], ['citypin', 'pin', 'City pin'], ['crystalspin', 'pin', 'Crystals pin'], ['gorillapin', 'pin', 'Gorilla pin'], ['mountain_pin', 'pin', 'Mountain pin'],
-  ['treepin', 'pin', 'Tree pin'], ['earlyaccessbadge', 'pin', 'Early Access badge', 'early'], ['ADMINISTRATOR_BADGE', 'pin', 'Admin badge', 'staff'],
+  ['treepin', 'pin', 'Tree pin'], ['earlyaccessbadge', 'pin', 'Early Access badge', 'early'], ['ADMINISTRATOR_BADGE', 'pin', 'Admin badge', 'staff'], ['FingerPainterBadge', 'pin', 'Content creator badge', 'creator'],
   ['BalloonHeart', 'hand', 'Heart balloon'], ['Balloon_diamond', 'hand', 'Diamond balloon'], ['Balloon_donut', 'hand', 'Donut balloon'], ['Balloon_donut_1', 'hand', 'Donut balloon 2'],
   ['BalloonStar', 'hand', 'Star balloon'], ['FlagB', 'hand', 'Flag'], ['stick', 'hand', 'Admin stick', 'staff']];
 // Where each slot sits on the gorilla: world units on the standard gorilla standing at the origin facing +z
@@ -6438,7 +6464,7 @@ const COS_GRIP_Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0
 const _cosP = new THREE.Vector3();
 function cosBuild(models) {
   const nodes = new Map();
-  for (const key of ['cosCity', 'cosAdmin', 'cosJar']) { const sc = models[key]?.scene; if (!sc) continue; sc.updateMatrixWorld(true); sc.traverse(o => { if (o.name && !nodes.has(o.name)) nodes.set(o.name, o); }); }
+  for (const key of ['cosCity', 'cosAdmin', 'cosJar', 'cosCreator']) { const sc = models[key]?.scene; if (!sc) continue; sc.updateMatrixWorld(true); sc.traverse(o => { if (o.name && !nodes.has(o.name)) nodes.set(o.name, o); }); }
   for (const [node, slot, label, access] of COS_LIST) {
     const src = nodes.get(node); if (!src) continue;
     // a copy with its own world transform baked in, its anchor point moved to the origin
@@ -6508,7 +6534,7 @@ function cosBuild(models) {
     }
     COS.items.set(node, item);
   }
-  COS.ready = COS.items.size > 0; cosEarlyGift(); cosTesterGift(); giftGive();
+  COS.ready = COS.items.size > 0; cosEarlyGift(); cosTesterGift(); cosCreatorGift(); giftGive();
   console.log('Cosmetics:', COS.items.size);
 }
 // Points all over the gorilla's skin in its rest pose (standing at the origin facing +z): every triangle is
@@ -6681,13 +6707,13 @@ const cosGone = () => false;   // (nothing is taken off the shelf)
 const cosPrice = it => COS_PRICES[it.node] ?? COS_PRICE[it.slot] ?? 300;
 const cosEarly = () => { try { return localStorage.getItem('hngt_early') === '1'; } catch (_) { return false; } };
 function cosBuy(it) {   // '' when bought, or why not
-  if (cosOwned(it.node)) return ''; if (it.access === 'staff') return 'Locked.';
+  if (cosOwned(it.node)) return ''; if (it.access === 'staff' || it.access === 'creator') return 'Locked.';
   if (it.access === 'early' && !cosEarly() && !cosClaim(it)) return 'Early access only: this one was sold during early access.';
   const p = cosPrice(it); if (WALLET.n < p) return `You need ${(p - WALLET.n).toLocaleString('en-US')} more Keys.`;
   WALLET.n -= p; WALLET.own.add(it.node); walletSave(); return '';
 }
 const cosOwned = (id, pid = PROFILE.pid) => { const it = COS.items.get(id); if (!it) return false;
-  if (it.access === 'staff') return !!ROLES[pid] && pid === PROFILE.pid && STAFF.ok; if (it.access === 'early' && isTester(pid)) return true;   // testers have the early access things
+  if (it.access === 'staff') return !!ROLES[pid] && pid === PROFILE.pid && STAFF.ok; if (it.access === 'creator') return isCreator(pid); if (it.access === 'early' && isTester(pid)) return true;   // testers have the early access things
   return walletRich() || WALLET.own.has(id); };
 function cosEarlyGift() {   // players from early access get the badge by themselves, no claiming
   if (!cosEarly() || !COS.items.has('earlyaccessbadge') || WALLET.own.has('earlyaccessbadge')) return; WALLET.own.add('earlyaccessbadge'); walletSave();
@@ -6699,6 +6725,9 @@ function giftGive() {
   const G = GIFTS[PROFILE.pid]; if (!G || WALLET.own.has(G.id)) return; const it = G.own.map(n => COS.items.get(n)); if (it.some(i => !i)) return;
   WALLET.own.add(G.id); for (const n of G.own) WALLET.own.add(n); walletAdd(G.keys);
   const w = cosMine(); for (const i of it) if (!cosList(w[i.slot]).length) cosPut(w, i); cosSave(w);   // worn right away, unless something else is there
+}
+function cosCreatorGift() {   // a content creator wears the badge the first time (taking it off later is up to them)
+  try { if (!isCreator(PROFILE.pid) || localStorage.getItem('hngt_creatorgift')) return; const it = COS.items.get('FingerPainterBadge'); if (!it) return; localStorage.setItem('hngt_creatorgift', '1'); const w = cosMine(); w.pin = undefined; cosPut(w, it); cosSave(w); } catch (_) {}
 }
 function cosTesterGift() {   // a tester wears the badge the first time (taking it off later is up to them)
   try { if (!isTester(PROFILE.pid) || localStorage.getItem('hngt_testgift')) return; const it = COS.items.get('earlyaccessbadge'); if (!it) return; localStorage.setItem('hngt_testgift', '1'); const w = cosMine(); if (!cosList(w.pin).length) { cosPut(w, it); cosSave(w); } } catch (_) {}
@@ -6715,7 +6744,7 @@ function cosClean(w, many, ok) {   // only real items in the right place that `o
 function cosMine() { let w = {}; try { w = JSON.parse(localStorage.getItem('hngt_cos') || '{}') || {}; } catch (_) {} return COS.ready ? cosClean(w, walletRich(), id => cosOwned(id)) : w; }
 function cosSave(w) { try { localStorage.setItem('hngt_cos', JSON.stringify(w)); } catch (_) {} }
 const cosString = w => COS_SLOTS.map(([s]) => cosList(w[s]).join('+')).join(',');
-const cosParse = (cs, staff) => { const p = String(cs || '').split(','), w = {}; COS_SLOTS.forEach(([slot], i) => { if (p[i]) w[slot] = p[i].slice(0, 700).split('+'); }); return cosClean(w, staff, id => COS.items.get(id).access !== 'staff' || staff); };
+const cosParse = (cs, staff, pid) => { const p = String(cs || '').split(','), w = {}; COS_SLOTS.forEach(([slot], i) => { if (p[i]) w[slot] = p[i].slice(0, 700).split('+'); }); return cosClean(w, staff, id => { const a = COS.items.get(id).access; return a === 'creator' ? isCreator(pid) : a !== 'staff' || staff; }); };
 function cosPut(w, it) { w[it.slot] = walletRich() && w[it.slot] ? [...new Set([...cosList(w[it.slot]), it.node])] : it.node; }
 function cosTake(w, it) { const l = cosList(w[it.slot]).filter(x => x !== it.node); if (l.length) w[it.slot] = l.length > 1 ? l : l[0]; else delete w[it.slot]; }
 function cosApply(w) { cosSave(w); wearCosmetics(RIG.local, w, true); if (MP.joined) mpSendPose(true); }
@@ -6763,10 +6792,11 @@ function wearCosmetics(R, worn, self = false) {
       const [px, py] = tw.surf || f.pin, z = cosSurfaceZ(px, py);
       let sink = 0.004;
       if (slot === 'pin') {   // a small badge on the upper chest: only its front 1 cm stands out of the fur
-        k = (/badge/i.test(it.node) ? 0.12 : 0.09) / Math.max(it.width, it.height, 1e-3) * g;
+        k = (it.access === 'creator' ? 0.19 : /badge/i.test(it.node) ? 0.12 : 0.09) / Math.max(it.width, it.height, 1e-3) * g;
         sink = Math.max(0.004, /badge/i.test(it.node) ? Math.min(0.02, it.depth * k / g - 0.005) : it.depth * k / g - 0.012);
       }
-      at = new THREE.Vector3(px, py, (z ?? 0.15) + it.depth * k / g / 2 - sink).multiplyScalar(g);
+      let zz = z ?? 0.15; if (it.access === 'creator') { sink = -0.002; const hw = it.width * k / g / 2, hh = it.height * k / g / 2; for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, -0.5, 0, 0.5, 1]) zz = Math.max(zz, cosSurfaceZ(px + u * hw, py + v * hh) ?? -1); }   // all of it in front of the fur
+      at = new THREE.Vector3(px, py, zz + it.depth * k / g / 2 - sink).multiplyScalar(g);
     } else {
       at = new THREE.Vector3(...f[slot]).multiplyScalar(g);
       if (slot === 'face' && it.lens) k = it.lens.k * g;          // glasses: sized so the lenses sit on the eyes
@@ -7369,18 +7399,20 @@ if (PC_APP) {
   const info = () => fetch('__pc').then(r => r.json()).then(j => { PCV.info = j; }).catch(() => {}); info(); setInterval(() => { info(); if (!renderer?.xr.isPresenting && !playStarting) checkVrAvailability(); }, 4000); setInterval(pcShow, 1000);
 }
 async function startXRSession() {
-  if(renderer.xr.isPresenting) return true;
+  const kept = KEPT && !KEPT.used && renderer.xr.isPresenting ? renderer.xr.getSession() : null; if (KEPT) KEPT.used = true;   // (you came from the other Act: VR is still on)
+  if(renderer.xr.isPresenting && !kept) return true;
   try {
     if(!window.isSecureContext) { showVrMessage('VR needs an HTTPS page.', true); return false; }
     if(!navigator.xr){ showVrMessage(inIframe?'VR is not available here.'+IFRAME_HINT:'WebXR is not available in this browser. Open the game in the Meta Quest Browser.', true); return false; }
-    const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:ON_PC?['bounded-floor']:['bounded-floor','hand-tracking']});
-    if (ON_PC) { pcClassic(session); PCV.n = 0; PCV.at = performance.now(); if (PC_APP) { const f = () => { PCV.n++; session.requestAnimationFrame(f); }; session.requestAnimationFrame(f); } }
-    renderer.xr.setReferenceSpaceType('local-floor');
-    const size = sizeWant(); if (size !== 1 || SET_LIVE.size) { SET_LIVE.size = true; renderer.xr.setFramebufferScaleFactor(size); }
-    turnReset(); await renderer.xr.setSession(session); turnReset(); SET_LIVE.sized = size; SET_LIVE.resized = false; SET_LIVE.sharp = false; SET_LIVE.hz = SET_LIVE.hz0 = 0; setApply();
+    const session=kept || await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:ON_PC?['bounded-floor']:['bounded-floor','hand-tracking']});
+    if (ON_PC) { pcClassic(session); PCV.n = 0; PCV.at = performance.now(); if (PC_APP) { const f = () => { if (LIFE.gone) return; PCV.n++; session.requestAnimationFrame(f); }; session.requestAnimationFrame(f); } }
+    if (!kept) renderer.xr.setReferenceSpaceType('local-floor');
+    const size = sizeWant(); if (kept) { turnReset(); Object.assign(SET_LIVE, KEPT.live); setApply(); }
+    else { if (size !== 1 || SET_LIVE.size) { SET_LIVE.size = true; renderer.xr.setFramebufferScaleFactor(size); }
+    turnReset(); await renderer.xr.setSession(session); turnReset(); SET_LIVE.sized = size; SET_LIVE.resized = false; SET_LIVE.sharp = false; SET_LIVE.hz = SET_LIVE.hz0 = 0; setApply(); }
     $('vrBtn').textContent='VR ACTIVE'; $('vrMsg').textContent='';
     LOADVR.placed = false; heightReset();
-    session.addEventListener('end',()=>{
+    liveOn(session, 'end',()=>{
       SET_LIVE.sized = undefined; if (SET_LIVE.resized) { SET_LIVE.resized = false; renderer.setPixelRatio(1); setTimeout(() => { sizeLive(); onResize(); }, 0); }
       camOn(false); clearTimeout(caughtResetTimer); jumpscare.active=false; deadEnd(false); trapFree(); if (cupboardHidden) exitHide();   // don't come back stuck in a closet or a trap
       trackingSpace.position.y=0; turnReset();
@@ -7503,7 +7535,7 @@ function nameMake(n) {
   PROFILE.save(n); NAMING.made = true; try { localStorage.setItem('hngt_made_' + PROFILE.pid, '1'); localStorage.removeItem('hngt_nick_' + PROFILE.pid); } catch (_) {}
   MP.me.name = n; MOD.nick = false; NAMING.text = null; NAMING.sure = false; profileUi(); if (MP.joined) mpSendPose(true);
 }
-const RESERVED = /(owner|admin|moder|\bmod\b|staff|developer|\bdev\b|official)/i;
+const RESERVED = /(content ?creator|owner|admin|moder|\bmod\b|staff|developer|\bdev\b|official)/i;
 function checkName(raw) {
   const n = String(raw || '').replace(/\s+/g, ' ').trim();
   if (n.length < 3 || n.length > 16) return [null, 'Use 3 to 16 characters.'];
@@ -7556,7 +7588,7 @@ async function playGame(auto) {
     if (!worldReady) { $('loading').style.display = 'flex'; drawLoadPanel(0, 'Loading…'); }
     const inVR = await xr; PCV.say = ''; if (PC_APP) pcShow();
     if (PC_APP && !inVR) { $('loading').style.display = 'none'; startScreen.style.display = 'flex'; return; }   // (the message says why)
-    if (wantVR && !inVR && (inIframe || auto === true)) { $('loading').style.display = 'none'; startScreen.style.display = 'flex'; return; }   // blocked: open in its own tab
+    if (wantVR && !inVR && (inIframe || auto === true)) { $('loading').style.display = 'none'; startScreen.style.display = 'flex'; if (actWaiting()) showVrMessage(`Welcome to Act ${ACT}! Press PLAY GAME to go in.`); return; }   // blocked: open in its own tab
     if (inVR) $('loading').style.display = 'none';
     await loadWorld();
     $('loading').style.display = 'none';
@@ -7571,7 +7603,7 @@ function beginPlay() {
     camera.position.set(0,0,0); camera.rotation.set(0,0,0);
     applyGroundOffset();
     gorilla.ready=false; gorilla.pendingSpawn=mySpawn().clone();
-    { const sp = renderer.xr.getReferenceSpace(); if (sp && beginPlay.space !== sp) { beginPlay.space = sp; sp.addEventListener?.('reset',()=>{ gorilla.ready=false; heightReset(); }); } }   // (every VR session has its own)
+    { const sp = renderer.xr.getReferenceSpace(); if (sp && beginPlay.space !== sp) { beginPlay.space = sp; liveOn(sp, 'reset', ()=>{ gorilla.ready=false; heightReset(); }); } }   // (every VR session has its own)
     statusEl.textContent='VR active — Gorilla Tag movement: push off the floor and walls with your hands.';
   }
   startGame();
@@ -7583,7 +7615,7 @@ async function appStart() {
   const t0 = Date.now(); while (!UPD.done && Date.now() - t0 < (UPD.found ? 10000 : 1500)) await new Promise(q => setTimeout(q, 40));   // first see if there's an update
   if (gameStarted || playStarting || UPD.leaving) return; playGame(true);
 }
-navigator.xr?.addEventListener?.('sessiongranted', appStart);
+liveOn(navigator.xr, 'sessiongranted', appStart); if (window.XR_GRANT || actWaiting()) setTimeout(appStart, 0);
 if (new URLSearchParams(location.search).has('app')) setTimeout(appStart, 0);   // (once the whole script has run)
 $('vrBtn').addEventListener('click',playGame);
 $('playBtn').addEventListener('click',playGame);
@@ -7605,8 +7637,8 @@ async function updNow() {
 function updHeard(b) { if (Number.isSafeInteger(b) && b > UPD.build && !UPD.next && Date.now() - UPD.at > 30000) UPD.check(); }   // somebody here has a newer game: is there one for me?
 setInterval(() => { if (Date.now() - UPD.at > 180000) UPD.check(); updTell(); }, 5000);
 {   // what's new, once, the first time you play this version
-  let old = null; try { old = localStorage.getItem('hngt_patch'); } catch (_) {} const NOW = '1.3.1', known = !!PROFILE.name;
-  if (old !== NOW) { const t = setInterval(() => { if (!gameStarted || !worldReady || VMENU.open || renderer.xr.enabled && !renderer.xr.isPresenting && !TESTS) return; clearInterval(t); try { localStorage.setItem('hngt_patch', NOW); } catch (_) {} if (known) setTimeout(() => { mpNotice('Update 1.3.1: speedruns, better bans, clear water and more! Read it with the bell in the menu.'); mpNoticeUntil = performance.now() + 12000; }, 7000); }, 500); }
+  let old = null; try { old = localStorage.getItem('hngt_patch'); } catch (_) {} const NOW = '1.4', known = !!PROFILE.name;
+  if (old !== NOW) { const t = setInterval(() => { if (!gameStarted || !worldReady || VMENU.open || renderer.xr.enabled && !renderer.xr.isPresenting && !TESTS) return; clearInterval(t); try { localStorage.setItem('hngt_patch', NOW); } catch (_) {} if (known) setTimeout(() => { mpNotice(ACT === 3 ? 'Act 3 is here! Read what is new with the bell in the menu.' : 'Act 3 is here! Open the menu, then Game modes. Read more with the bell in the menu.'); mpNoticeUntil = performance.now() + 12000; }, 7000); }, 500); }
 }
 if (UPD.fresh) {
   setTimeout(() => fetch(UPD.home, { cache: 'reload' }).catch(() => {}), 9000);   // so the next start is the new one too
@@ -7642,7 +7674,7 @@ function onResize(){ if(!camera||!renderer)return; camera.aspect=window.innerWid
    ?name=YourName sets your name tag.
    ====================================================================== */
 const NET = {
-  APP_ID: 'hello-neighbor-gorilla-tag-vr/v1',
+  APP_ID: window.HG_TEST ? 'hello-gorilla-act1-act3-test/v1' : 'hello-neighbor-gorilla-tag-vr/v1',
   LOBBY: 'public-lobby',
   MAX_PLAYERS: 8, MAX_PRIVATE: 12, MAX_LINKS: 24,   // public, private (who fits is counted by meshTransport; the library's own limit is only there as a safety net)
   TRYSTERO_URL: 'https://cdn.jsdelivr.net/npm/trystero@0.27.0/+esm', TRYSTERO_URL2: 'https://esm.sh/trystero@0.27.0',
@@ -7689,13 +7721,13 @@ async function netLib() {   // the library, from a second address if the first o
 const inTime = (work, ms, late) => new Promise((ok, no) => { let over = false; const h = setTimeout(() => { over = true; no(new Error('no answer')); }, ms); work.then(v => { if (over) late?.(v); else { clearTimeout(h); ok(v); } }, e => { clearTimeout(h); no(e); }); });
 async function makeTrysteroTransport(roomName, maxUsers = NET.MAX_PLAYERS) {
   const lib = await netLib();
-  const room = lib.joinRoom({ appId: NET.APP_ID, maxUsers }, roomName);
+  const room = netHold(lib.joinRoom({ appId: NET.APP_ID, maxUsers }, roomName));
   const action = room.makeAction('g');
   const self = await room.getSelf();
   const t = {
     selfId: self.peerId, handlers: {},
     send(msg, to = null) { action.send(msg, to ? { target: to } : undefined).catch(() => {}); },
-    leave() { return room.leave(); },
+    leave() { LIFE.nets.delete(room); return room.leave(); },
     addStream(stream, to = null, meta = null) { try { room.addStream(stream, { ...(to ? { target: to } : {}), ...(meta ? { metadata: meta } : {}) })?.catch?.(() => {}); } catch (_) {} },
     removeStream(stream, to = null) { try { room.removeStream(stream, to ? { target: to } : undefined)?.catch?.(() => {}); } catch (_) {} },
     conn(id) { try { return room.getPeers()[id]?.connection || null; } catch (_) { return null; } },
@@ -7814,7 +7846,7 @@ function makeLocalTransport(roomName) {
     send(msg, to = null) { ch.postMessage({ from: id, to, msg }); },
     leave() { ch.postMessage({ from: id, bye: true }); ch.close(); clearInterval(t.beat); },
   };
-  const hello = () => ch.postMessage({ from: id, hello: true });
+  LIFE.nets.add(t); const hello = () => ch.postMessage({ from: id, hello: true });
   ch.onmessage = e => {
     const { from, to, msg, hello: h, bye } = e.data; if (from === id) return;
     if (bye) { if (known.delete(from)) t.handlers.leave?.(from); return; }
@@ -7927,7 +7959,7 @@ function awayLeave(since) {
 function awayBack() {
   const r = AWAY.room; AWAY.room = null; AWAY.moved = performance.now(); if (MP.joined || MP.joining || playMode !== 'multi') return;
   if (Date.now() - r.at < AWAY.BACK) { BN.expect = r.bn; MP.creating = false; mpJoin(); return; }
-  mpLeaveToSolo(); mpNotice(`You were away, so you're in your own world. ${menuKey()} = play with others.`);
+  mpLeaveToSolo(ACT === 3); mpNotice(`You were away, so you're in your own world. ${menuKey()} = play with others.`);
 }
 function awayMoved(now) {   // did you do anything? (looked round, moved a hand, pressed something)
   let did = AWAY.did; AWAY.did = false; const s = renderer.xr.getSession?.(); if (!s) return did;
@@ -7944,11 +7976,11 @@ function awayTick() {
   if (off) { AWAY.off ||= wall; if (wall - AWAY.off > AWAY.OFF) awayLeave(AWAY.off); return; } AWAY.off = 0;
   if (awayMoved(now) || ghost() || !gameStarted) { AWAY.moved = now; AWAY.warned = false; return; }
   const t = now - AWAY.moved;
-  if (t > AWAY.AFK) { AWAY.moved = now; AWAY.warned = false; mpLeaveToSolo(); mpNotice(`You were AFK for 2 minutes: you're in your own world. ${menuKey()} = play with others.`); mpNoticeUntil = now + 15000; }
+  if (t > AWAY.AFK) { AWAY.moved = now; AWAY.warned = false; mpLeaveToSolo(ACT === 3); mpNotice(`You were AFK for 2 minutes: you're in your own world. ${menuKey()} = play with others.`); mpNoticeUntil = now + 15000; }
   else if (t > AWAY.AFK - 20000 && !AWAY.warned) { AWAY.warned = true; mpNotice('Are you still there? Move, or you leave the server in 20 seconds.'); mpNoticeUntil = now + 15000; }
 }
 setInterval(() => { try { awayTick(); } catch (e) { console.warn('[away]', e); } }, 1000);
-for (const k of ['keydown', 'mousedown', 'mousemove', 'touchstart', 'wheel']) window.addEventListener(k, () => { AWAY.did = true; }, { passive: true });
+for (const k of ['keydown', 'mousedown', 'mousemove', 'touchstart', 'wheel']) liveOn(window, k, () => { AWAY.did = true; }, { passive: true });
 // Leave the lobby (switching to single player).
 // What a player (or a clone) who left was using on the graphics chip.
 function freeRig(root) { root?.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); }); }
@@ -8176,7 +8208,7 @@ function repSend(peerId, why, text) {
   const p = MP.peers.get(peerId); if (repShort(text) || !p?.pid || p.pid === PROFILE.pid || SOCIAL.reported[p.pid]) return false;
   SOCIAL.reported[p.pid] = Date.now();
   mpSend({ t: 'rep', why }, peerId);
-  const r = { id: PROFILE.pid + '>' + p.pid, pid: p.pid, name: p.name, dv: passProof(p.pid), why, tx: repClean(text), by: PROFILE.pid, byName: MP.me.name, room: MP.code ? (MP.isPublic === false ? 'private lobby ' : 'lobby ') + MP.code : 'public lobby ' + MP.lobbyIndex, at: Date.now(), sent: [] };
+  const r = { id: PROFILE.pid + '>' + p.pid, pid: p.pid, name: p.name, dv: passProof(p.pid), why, tx: repClean(text), by: PROFILE.pid, byName: MP.me.name, room: `Act ${ACT}, ` + (MP.code ? (MP.isPublic === false ? 'private lobby ' : 'lobby ') + MP.code : 'public lobby ' + MP.lobbyIndex), at: Date.now(), sent: [] };
   if (STAFF.ok) { repInboxAdd(r); r.sent.push(PROFILE.pid); }
   SOCIAL.repq.push(r); socStore(); repDeliver();
   return true;
@@ -8348,7 +8380,7 @@ function cheatMe(tx) {   // my own game caught me
   if (STAFF.ok || ROLES[PROFILE.pid] || cheatBan()) return; repAuto(PROFILE.pid, MP.me.name, tx); banMe({ by: 'auto', why: CHEAT_WHY, ts: Date.now(), min: CHEAT_MIN, until: Date.now() + CHEAT_MIN * 60000 });
 }
 function repAuto(pid, name, tx = 'flying high above the house') {   // a report to the staff, written by the game
-  const r = { id: PROFILE.pid + '>' + pid, pid, name, dv: passProof(pid), why: 'Cheating', tx: `Anti-cheat: this player was caught ${tx}.`, by: PROFILE.pid, byName: pid === PROFILE.pid ? 'Anti-cheat' : MP.me.name, room: MP.code ? 'lobby ' + MP.code : 'public lobby ' + MP.lobbyIndex, at: Date.now(), sent: [] };
+  const r = { id: PROFILE.pid + '>' + pid, pid, name, dv: passProof(pid), why: 'Cheating', tx: `Anti-cheat: this player was caught ${tx}.`, by: PROFILE.pid, byName: pid === PROFILE.pid ? 'Anti-cheat' : MP.me.name, room: `Act ${ACT}, ` + (MP.code ? 'lobby ' + MP.code : 'public lobby ' + MP.lobbyIndex), at: Date.now(), sent: [] };
   if (STAFF.ok) { repInboxAdd(r); r.sent.push(PROFILE.pid); } SOCIAL.repq = SOCIAL.repq.filter(x => x.id !== r.id); SOCIAL.repq.push(r); socStore(); setTimeout(repDeliver, 1500);
 }
 /* ---------- Anti-cheat, part 2 ----------
@@ -8516,6 +8548,7 @@ const codeTxt = () => CODE.txt ??= document.querySelector('script[type="module"]
 const modded = () => !!CODE.why;
 async function codePiece(n) { const t = codeTxt(), o = parseInt(n.slice(0, 8), 16) % Math.max(1, t.length - CODE.n); return hex(await crypto.subtle.digest('SHA-256', _te.encode(n + t.slice(o, o + CODE.n)))).slice(0, 32); }
 async function codeMe() {   // is this the real game, from the real place, in the real app?
+  if (window.HG_TEST) return;   // (the test build is another page than the published game)
   const say = w => { if (CODE.why) return; CODE.why = w; console.warn('[game] changed copy:', w); if (MP.joined || MP.joining) mpLeaveToSolo(); mpNotice(MODDED_SAY); mpNoticeUntil = performance.now() + 12000; if (VMENU.open) { VMENU.page = 'main'; vmDraw(); } };
   const host = location.hostname, home = host === 'm9te.github.io' || /(^|\.)(itch\.io|itch\.zone|hwcdn\.net)$/.test(host) || /^(localhost|127\.0\.0\.1)$/.test(host); if (!home) return say('place');
   if (/; wv\)/.test(navigator.userAgent)) return say('wrapper'); 
@@ -8759,7 +8792,7 @@ function modDolls(p) {   // floppy gorillas in all colours, dressed up, fall out
 }
 function modDollsStep() {
   const Q = MOD.dollQ; if (!Q?.length || elapsed < Q[0].at) return; const { p } = Q.shift(), a = Math.random() * 6.28, r = 1 + Math.random() * 5, x = p[0] + Math.cos(a) * r, z = p[2] + Math.sin(a) * r, in_ = p[1] < -20, y = in_ ? p[1] + 1.6 : p[1] + 9 + Math.random() * 4, worn = {}, by = {};
-  for (const [id, it] of COS.items) if (it.access !== 'staff') (by[it.slot] ||= []).push(id); for (const s in by) if (Math.random() < 0.62) worn[s] = by[s][Math.floor(Math.random() * by[s].length)];
+  for (const [id, it] of COS.items) if (it.access !== 'staff' && it.access !== 'creator') (by[it.slot] ||= []).push(id); for (const s in by) if (Math.random() < 0.62) worn[s] = by[s][Math.floor(Math.random() * by[s].length)];
   const d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); if (BLOOD.dolls.length >= RAG_MAX) ragRoom(); ragSpawn({ color: new THREE.Color().setHSL(Math.random(), 0.55 + Math.random() * 0.4, 0.25 + Math.random() * 0.35).getHex(), worn, eye: new THREE.Vector3(x, y, z), yaw: Math.random() * 6.28, hands: null, dir: d, fly: new THREE.Vector3((Math.random() - 0.5) * 5, -2 - Math.random() * 3, (Math.random() - 0.5) * 5), how: 'rain' });
 }
 const _fxC = new THREE.Color();
@@ -9920,7 +9953,7 @@ function repHistory(m, from) {   // staff: the list a player's game sent back
   if (VMENU.open) vmDraw();
 }
 function modPeerLeft(id) { modClearSpawns(id); if (MOD.disBy === id) modSetDis({}, null); if (MOD.fxBy === id) modSetFx({}, null); if (FP.by === id) fpSet({}, null); }
-function socWhere() { return MP.joined ? { code: MP.code || null, pub: MP.isPublic === true, idx: MP.lobbyIndex, n: MP.count() } : null; }
+function socWhere() { return MP.joined ? { a: ACT, code: MP.code || null, pub: MP.isPublic === true, idx: MP.lobbyIndex, n: MP.count() } : null; }
 async function socInboxOpen() {   // your own little room, where friends ask where you are
   if (SOCIAL.inbox || SOCIAL.inboxOpening || MP.mode === 'off') return;
   SOCIAL.inboxOpening = true;
@@ -9954,7 +9987,8 @@ function socProbe(pid) {   // where is this friend? (opens their room for a mome
   })();
   return st;
 }
-const socSameLobby = w => !!(w && MP.joined && (w.code ? w.code === MP.code : !MP.code && w.idx === MP.lobbyIndex));
+const socAct = w => w?.a === 3 ? 3 : 1;
+const socSameLobby = w => !!(w && MP.joined && socAct(w) === ACT && (w.code ? w.code === MP.code : !MP.code && w.idx === MP.lobbyIndex));
 function socProbeAll(force = false) {   // look for every friend (not again if we just did)
   const now = performance.now();
   for (const pid of Object.keys(SOCIAL.friends)) { const st = SOCIAL.probes.get(pid); if (force || !st || (st.done && now - (st.at || 0) > 20000)) socProbe(pid); }
@@ -9964,6 +9998,7 @@ async function socJoinFriend(pid) {
   const w = SOCIAL.probes.get(pid)?.w, name = SOCIAL.friends[pid]?.name || 'your friend';
   if (!w) { mpNotice(`${name} isn't in a lobby right now.`); return; }
   if (socSameLobby(w)) { mpNotice(`You're already in ${name}'s lobby.`); return; }
+  if (socAct(w) !== ACT) { actGo(socAct(w), w.code ? { how: 'code', code: String(w.code), pub: !!w.pub, who: name } : { how: 'idx', idx: w.idx || 1, who: name }); return; }
   vmToggle(false);
   if (w.code) { await mpSwitchLobby(w.code, w.pub, true); mpNotice(`Joined ${name} in ${w.pub ? 'lobby ' + w.code : 'their private lobby'}.`); return; }
   mpLeave(); mindReset(); MP.code = null; MP.isPublic = true; MP.lobbyIndex = w.idx || 1; playMode = 'multi'; MP.creating = false; MP.anyRoom = false;
@@ -9979,6 +10014,20 @@ async function socJoinFriend(pid) {
    nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'up-140', date: 'Jan 1', title: 'Act 3 is here!', lines: [
+    'Open the menu, then Game modes, Normal, and Act 3. It loads and takes you there.',
+    'A much bigger house: a train you can drive, fear zones with prizes, lots of puzzles and a new basement.',
+    'Play it alone or with friends. Act 1 and Act 3 have their own servers.',
+    'Get into the basement: 1,000 Keys. Get out of it: 2,500 Keys.',
+    'Your name, Keys, clothes and friends are the same in both Acts.',
+    'Friends shows who is in which Act. Join takes you there.',
+    'Speedrun and Be the Neighbor in Act 3 are coming soon.',
+    'Our content creators have a red name tag and their own badge now.',
+  ] },
+  { id: 'staff-140', staff: true, date: 'Jan 1', title: 'Act 3 in the mod menu', lines: [
+    'Servers, Single player and Database show Act 1 or Act 3. Join and Close work for the other Act too.',
+    'Fun+, Party, Disasters and Neighbor only work in Act 1 for now.',
+  ] },
   { id: 'app-131', date: 'Dec 30', title: 'There is a new app!', lines: [
     'The new Hello Gorilla app (1.3.1) comes to our itch.io page today.',
     'Install it over the old one. You keep your name, Keys and everything else.',
@@ -10004,14 +10053,6 @@ const UPDATES = [
     'Moderators: only invisible, no Fun+, bans up to 7 days. You can take back anti-cheat bans.',
     'Bans go for the headset too. The list of banned players scrolls.',
     'Owner and Co-Owner: the Database page, make somebody a moderator, and move speedruns.',
-  ] },
-  { id: 'act3-sorry', date: 'Dec 28', title: 'Sorry about Act 3', lines: [
-    'Act 3 is delayed. We know you were waiting for it, and we are really sorry.',
-    'Some cheaters were ruining the game for everybody. We had to stop and fix that first.',
-    'There is a much stronger anti-cheat now, and a lot of new things to play while you wait.',
-    'We are still working on Act 3. It gets the time it needs to be good.',
-    'You will read the new date right here, before anybody else.',
-    'Thank you for waiting, and for playing!',
   ] },
   { id: 'hs-130', date: 'Dec 28', title: 'NEW: Hide and Seek', lines: [
     'Make a private server and turn on "Hide and Seek (NEW)".',
@@ -10111,8 +10152,7 @@ const UPDATES = [
     'Owners and moderators are not on the leaderboard.',
   ] },
   { id: 'store-soon', pin: 'store', date: 'Dec 24', title: 'Coming to the Meta Store', text: 'Hello Gorilla will be on App Lab on the Meta Store soon. Thanks for playing!' },
-  { id: 'act3-sorry-pin', pin: 'act3', date: 'Dec 28', title: "We're sorry: Act 3 is late", text: 'Cheaters were ruining the game, so we had to fix that first. The new date will be here.' },
-  { id: 'act3-info', date: 'Dec 24', title: 'What is in Act 3?', text: "A much bigger house with a train you can ride! We'll tell you here when it comes out." },
+  { id: 'act3-here', pin: 'act3', date: 'Jan 1', title: 'Act 3 is here!', text: 'Open the menu, then Game modes, and choose Act 3.' },
   { id: 'badge-back', date: 'Dec 26', title: 'Early Access badge', text: 'It is back! Everybody can get it for free: open the shop in your house, then Pins.' },
   { id: 'camera-v1', date: 'Dec 23', title: 'The camera', lines: [
     'You have your own camera now! Open the menu, then Camera.',
@@ -10304,7 +10344,7 @@ function vmPlace() {
 function vmLobbyText() {
   if (!MP.joined) return MP.joining ? 'Joining a lobby…' : 'Not in a lobby (playing alone)';
   const name = MP.code ? `Lobby ${MP.code}${MP.isPublic == null ? '' : MP.isPublic ? ' · public' : ' · private'}` : `Public lobby ${MP.lobbyIndex}`;
-  return `${name} · ${MP.count()} player${MP.count() > 1 ? 's' : ''}`;
+  return `Act ${ACT} · ${name} · ${MP.count()} player${MP.count() > 1 ? 's' : ''}`;
 }
 function wrapCut(g, text, w) {   // words onto lines of at most w (a word that's too long is cut)
   const out = []; let l = ''; for (let q of String(text).split(' ')) { while (g.measureText(q).width > w) { let n = q.length - 1; while (n > 1 && g.measureText(q.slice(0, n)).width > w) n--; if (l) out.push(l), l = ''; out.push(q.slice(0, n)); q = q.slice(n); } const t = l ? l + ' ' + q : q; if (g.measureText(t).width > w) { out.push(l); l = q; } else l = t; } out.push(l); return out;
@@ -10312,7 +10352,7 @@ function wrapCut(g, text, w) {   // words onto lines of at most w (a word that's
 const vmResetText = () => { if (!MP.joined) return ''; if (ROOM.peace || ROOM.noReset) return (ROOM.peace ? ' · peaceful' : '') + (ROOM.noReset ? ' · no resets' : ` · reset in ${Math.ceil(mapResetIn() / 60000)} min`); if (ROOM.paused != null) return ' · reset paused'; const m = Math.ceil(mapResetIn() / 60000); return ` · map reset in ${m} min`; };
 function vmButton(x, y, w, h, label, act, style = {}) { if (VMENU.lock && modLock(VMENU.lock, String(label))) { style = { ...style, col: '#9a9184', dim: false }; act = () => { VMENU.note = MOD_NO; vmDraw(); }; } VMENU.btns.push({ x, y, w, h, label, act, ...style }); }
 // The menu's colours: each page has its own.
-const PAGE_COL = { disc: '#5865f2', lb: '#e0b52c', fun2: '#9a63c4', main: '#f0b429', bn: '#a8433a', name: '#4f94d4', cam: '#e98b4a', camset: '#3fa39a', camgal: '#e98b4a', camview: '#e98b4a', cos: '#b06cc9', news: '#e98b4a', keypad: '#63a95f', colour: '#e2679b', settings: '#3fa39a', players: '#4f94d4', pl: '#4f94d4', friends: '#4f94d4', rep: '#e98b4a', ban: '#d4574c', banned: '#d4574c', reports: '#e98b4a', repd: '#e98b4a', nick: '#9a63c4', mod: '#9a63c4', dis: '#d4574c', srv: '#3fa39a', me: '#4f94d4', keys: '#f0b429', modsafe: '#e98b4a', db: '#22837a', dbs: '#22837a', dbp: '#22837a', sr: '#2e7d46' };
+const PAGE_COL = { modes: '#a8433a', disc: '#5865f2', lb: '#e0b52c', fun2: '#9a63c4', main: '#f0b429', bn: '#a8433a', name: '#4f94d4', cam: '#e98b4a', camset: '#3fa39a', camgal: '#e98b4a', camview: '#e98b4a', cos: '#b06cc9', news: '#e98b4a', keypad: '#63a95f', colour: '#e2679b', settings: '#3fa39a', players: '#4f94d4', pl: '#4f94d4', friends: '#4f94d4', rep: '#e98b4a', ban: '#d4574c', banned: '#d4574c', reports: '#e98b4a', repd: '#e98b4a', nick: '#9a63c4', mod: '#9a63c4', dis: '#d4574c', srv: '#3fa39a', me: '#4f94d4', keys: '#f0b429', modsafe: '#e98b4a', db: '#22837a', dbs: '#22837a', dbp: '#22837a', sr: '#2e7d46' };
 function drawKeyIcon(g, x, y, k = 1, col = '#8a5a00') {   // a little key
   g.save(); g.translate(x, y); g.scale(k, k); g.strokeStyle = g.fillStyle = col; g.lineWidth = 6; g.lineCap = 'round';
   g.beginPath(); g.arc(-14, 0, 10, 0, Math.PI * 2); g.stroke(); g.beginPath(); g.moveTo(-4, 0); g.lineTo(24, 0); g.moveTo(14, 0); g.lineTo(14, 9); g.moveTo(23, 0); g.lineTo(23, 11); g.stroke(); g.restore();
@@ -10365,7 +10405,7 @@ function vmDraw() {
     const L = 90, h = 74, go = (p, more) => () => { VMENU.page = p; VMENU.note = ''; more?.(); vmDraw(); }, head = (t, y, col) => { g.fillStyle = col; g.fillRect(L, y - 3, 844, 5); g.textAlign = 'left'; g.font = `bold 30px ${UI_FONT.type}`; const tw = g.measureText(t).width; g.fillStyle = '#fbf6e9'; g.fillRect(L + 22, y - 18, tw + 28, 36); g.fillStyle = col; g.fillText(t, L + 36, y); g.textAlign = 'center'; },
       two = (i, y, t, f, col) => vmButton(L + i * 428, y, 416, h, t, f, { col }), three = (i, y, t, f, col) => vmButton(L + i * 286, y, 272, h, t, f, { col });
     head('PLAY', 200, '#a8433a');
-    two(0, 224, BN.hs ? 'Hide and Seek (playing)' : BN.on ? 'Be the Neighbor (playing)' : 'Be the Neighbor', go('bn'), '#a8433a'); vmButton(L + 428, 224, 416, h, SR.on ? 'Speedrun (running)' : 'Speedrun', go('sr'), { col: '#2e7d46', isNew: true, newS: 0.62 });
+    vmButton(L, 224, 844, h, `Game modes: ${SR.on ? 'Speedrun' : BN.hs ? 'Hide and Seek' : BN.on ? 'Be the Neighbor' : 'Normal'}, Act ${ACT}`, go('modes', () => { VMENU.gm = SR.on ? 'sr' : BN.on ? 'bn' : 'n'; }), { col: '#a8433a', isNew: true, newS: 0.62 });
     two(0, 308, 'Join random lobby', () => { vmToggle(false); mpJoinRandom(); }, '#d9772b'); two(1, 308, 'Join with code', () => vmKeypad('join'), '#2b6aa8');
     two(0, 392, 'Create public lobby', () => vmKeypad('public'), '#2e7d46'); two(1, 392, 'Create private lobby', () => vmKeypad('private'), '#7a3c8c');
     const noMic = MP.mode === 'online' && !VOICE.stream, nReq = Object.keys(SOCIAL.incoming).length;   // noMic: never allowed (or none plugged in), pressing it asks for the microphone
@@ -10383,7 +10423,8 @@ function vmDraw() {
     four(0, MP.joined ? 'Single player' : 'Restart game', () => { mpLeaveToSolo(); vmToggle(false); }, '#a8433a'); four(1, 'Leaderboard', go('lb'), '#b8860b'); four(2, 'Settings', go('settings', () => { VMENU.setPage = 0; }), '#22837a'); four(3, 'Close', () => vmToggle(false));
     vmButton(W - 268, 764, 212, 60, VMENU.showId ? 'Hide my ID' : 'Show my ID', () => { VMENU.showId = !VMENU.showId; vmDraw(); }, { small: true });
     VMENU.mainSig = vmMainSig();
-  } else if (VMENU.page === 'bn') bnPage(g, W, title, sub);
+  } else if (VMENU.page === 'modes' || ACT !== 1 && (VMENU.page === 'bn' || VMENU.page === 'sr')) modesPage(g, W, title, sub);
+  else if (VMENU.page === 'bn') bnPage(g, W, title, sub);
   else if (VMENU.page === 'lb') lbPage(g, W, title, sub);
   else if (VMENU.page === 'sr') srPage(g, W, title, sub);
   else if (VMENU.page === 'cos') {
@@ -10400,7 +10441,7 @@ function vmDraw() {
     g.fillStyle = UI_PENCIL; g.font = `26px ${UI_FONT.type}`; g.fillText(tryIt ? 'Trying it on' : 'You', P.x + P.w / 2, P.y + P.h - 22);
     prevWear(look);
     vmButton(P.x, P.y + P.h + 10, P.w, 50, 'Turn', () => { PREV.turnTo += Math.PI / 2; }, { col: '#7a3c8c' });
-    const list = [...COS.items.values()].filter(it => it.slot === tab && (it.access !== 'staff' || cosOwned(it.node)));   // owner/mod items are hidden from everyone else
+    const list = [...COS.items.values()].filter(it => it.slot === tab && (it.access !== 'staff' && it.access !== 'creator' || cosOwned(it.node)));   // owner/mod items are hidden from everyone else
     const per = 12, pages = Math.max(1, Math.ceil(list.length / per)), pg = Math.min(VMENU.cosPage || 0, pages - 1), T = 140, GX = 396;
     list.slice(pg * per, pg * per + per).forEach((it, i) => {
       const own = cosOwned(it.node), on = cosHas(worn, tab, it.node), x = GX + (i % 4) * 150, y = 240 + Math.floor(i / 4) * 150;
@@ -10408,7 +10449,7 @@ function vmDraw() {
         VMENU.cosTry = own ? null : it.node; if (!own) { VMENU.note = ''; vmDraw(); return; }   // not yours yet: see it on you first, then buy it
         const w2 = cosMine(); if (cosHas(w2, tab, it.node)) cosTake(w2, it); else cosPut(w2, it);
         cosApply(w2); VMENU.note = ''; vmDraw();
-      }, { col: on ? '#2e6b3c' : it.access === 'staff' ? '#b8860b' : undefined, img: COS.thumbs?.get(it.node), on, tip: it.label, price: own ? null : cosGone(it) ? 'Not available' : cosClaim(it) ? 'FREE' : cosPrice(it).toLocaleString('en-US'), poor: !own && (cosGone(it) || WALLET.n < cosPrice(it)), ...(tryIt === it ? { col: '#d9772b' } : {}) });
+      }, { col: on ? '#2e6b3c' : it.access === 'staff' ? '#b8860b' : it.access === 'creator' ? '#b3261e' : undefined, img: COS.thumbs?.get(it.node), on, tip: it.label, price: own ? null : cosGone(it) ? 'Not available' : cosClaim(it) ? 'FREE' : cosPrice(it).toLocaleString('en-US'), poor: !own && (cosGone(it) || WALLET.n < cosPrice(it)), ...(tryIt === it ? { col: '#d9772b' } : {}) });
     });
     if (fits) {   // six saved outfits: pictures of what's in each, Wear and Save
       const all = fitsLoad();
@@ -10520,9 +10561,10 @@ function vmDraw() {
     title('Mod Menu'); VMENU.modPage = VMENU.page;
     [['mod', 'Fun'], ['funp', 'Fun+'], ['fun2', 'Party'], ['dis', 'Disasters'], ['modpl', 'Players'], ['bnm', 'Neighbor'], ['srv', 'Servers'], ['room', 'Room'], ['keys', 'Keys'], ['me', 'Me'], ['modsafe', 'Safety'], ['db', 'Database']].forEach(([pg, n], i) => vmButton(42 + i % 6 * 157, 134 + (i > 5 ? 44 : 0), 152, 40, n, () => { VMENU.page = VMENU.modPage = pg; VMENU.note = ''; vmDraw(); }, { col: VMENU.page === pg ? '#7a3c8c' : UI_INK, tight: true }));
     let dbSay = ''; VMENU.lock = iAmMod() ? VMENU.page : '';   // (they see everything, but it says it's not for them)
-    const grid = items => items.forEach(([label, on, act, col], i, { length }) => vmButton(60 + (i % 3) * 308, 226 + Math.floor(i / 3) * (length > 21 ? 73 : length > 18 ? 83 : 96), 292, length > 21 ? 65 : length > 18 ? 74 : 84, (on ? '✓ ' : '') + label, () => { act(); vmDraw(); }, { col: on ? '#2e6b3c' : col }));
+    const grid = items => items.filter(q => ACT === 1 || !ACT1_MODS.includes(q[0])).forEach(([label, on, act, col], i, { length }) => vmButton(60 + (i % 3) * 308, 226 + Math.floor(i / 3) * (length > 21 ? 73 : length > 18 ? 83 : 96), 292, length > 21 ? 65 : length > 18 ? 74 : 84, (on ? '✓ ' : '') + label, () => { act(); vmDraw(); }, { col: on ? '#2e6b3c' : col }));
     const D = MOD.dis, tog = (k, msg) => () => { MOD[k] = !MOD[k]; modApplyWorld(); VMENU.note = MOD[k] ? msg : ''; };
-    if (VMENU.page === 'mod') {
+    if (ACT !== 1 && ACT1_TABS.includes(VMENU.page)) { sub('This tab only works in Act 1 for now.', 480, UI_PENCIL); }
+    else if (VMENU.page === 'mod') {
       grid([
         ['Fly', MOD.fly, tog('fly', 'Fly: hold A on the right controller to fly where you look.')],
         ['Long arms', MOD.arms, tog('arms', 'Long arms: reach further, jump higher.')],
@@ -10624,13 +10666,13 @@ function vmDraw() {
       const reps = (n, x, y) => { g.textAlign = 'right'; g.fillStyle = n ? UI_RED : UI_PENCIL; fitText(g, `${n || 'no'} report${n === 1 ? '' : 's'}`, x, y, 150, 24, UI_FONT.type, n ? 'bold' : ''); g.textAlign = 'center'; };
       const chip = (x, y, t, col, ink = '#fff8e6') => { g.font = `bold 20px ${UI_FONT.type}`; const w = Math.ceil(g.measureText(t).width) + 20; if (x + w > 772) return x; g.fillStyle = col; g.fillRect(x, y, w, 28); g.fillStyle = ink; g.textAlign = 'center'; g.fillText(t, x + w / 2, y + 15); return x + w + 7; }, clock = s => `${Math.floor(s / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
       list.slice(pg * PER, pg * PER + PER).forEach((l, i) => {
-        if (solo) { const y = 300 + i * 88; g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(60, y, W - 120, 78); inkBox(g, 60, y, W - 120, 78, UI_PENCIL, 2); g.textAlign = 'left'; g.fillStyle = UI_INK; fitText(g, l.n, 80, y + 27, 420, 34, UI_FONT.type, 'bold'); g.fillStyle = UI_PENCIL; fitText(g, `ID ${l.pid}`, 80, y + 58, 420, 24, UI_FONT.type); reps(l.r, 700, y + 40); g.fillStyle = UI_PENCIL; fitText(g, 'playing alone', W - 176, y + 40, 210, 26, UI_FONT.type); return; }
+        if (solo) { const y = 300 + i * 88; g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(60, y, W - 120, 78); inkBox(g, 60, y, W - 120, 78, UI_PENCIL, 2); g.textAlign = 'left'; g.fillStyle = UI_INK; fitText(g, l.n, 80, y + 27, 420, 34, UI_FONT.type, 'bold'); g.fillStyle = UI_PENCIL; fitText(g, `ID ${l.pid}`, 80, y + 58, 420, 24, UI_FONT.type); reps(l.r, 700, y + 40); g.fillStyle = UI_PENCIL; fitText(g, `alone in Act ${l.ac || 1}`, W - 176, y + 40, 210, 26, UI_FONT.type); return; }
         const y = 292 + i * 118, top = l.cap || (l.priv ? NET.MAX_PRIVATE : NET.MAX_PLAYERS), fl = l.fl | 0, isFull = l.n >= top, bn = l.bn || l.md === 'bn';
         g.fillStyle = l.here ? 'rgba(214,236,208,0.75)' : l.priv ? 'rgba(240,215,235,0.6)' : 'rgba(255,255,255,0.45)'; g.fillRect(60, y, W - 120, 110); inkBox(g, 60, y, W - 120, 110, l.here ? '#2e6b3c' : UI_PENCIL, l.here ? 4 : 2);
         g.textAlign = 'left'; g.fillStyle = l.priv ? '#7a3c8c' : UI_INK; fitText(g, l.code ? `${l.priv ? 'Private' : 'Public'} ${l.code}` : `Public lobby ${l.idx}`, 76, y + 24, 300, 33, UI_FONT.type, 'bold');
         // how full it is, as a bar and as a number
         const bx = 396, bw = 210, k = Math.min(1, l.n / top); g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(bx, y + 14, bw, 20); g.fillStyle = isFull ? UI_RED : k > 0.7 ? '#d9772b' : '#2e7d46'; g.fillRect(bx, y + 14, bw * k, 20); inkBox(g, bx, y + 14, bw, 20, UI_INK, 2); g.fillStyle = UI_INK; fitText(g, `${l.n}/${top} players`, bx + bw + 12, y + 25, 150, 26, UI_FONT.type, 'bold');
-        let x = chip(76, y + 44, l.priv ? 'PRIVATE' : 'PUBLIC', l.priv ? '#7a3c8c' : '#2b5d8a'); x = chip(x, y + 44, l.md === 'hs' ? 'HIDE AND SEEK' : bn ? 'BE THE NEIGHBOR' : 'NORMAL', l.md === 'hs' ? '#22837a' : bn ? '#c0612b' : '#6b655a'); if (isFull) x = chip(x, y + 44, 'FULL', UI_RED); if (l.st) x = chip(x, y + 44, `STAFF ${l.st}`, '#e0b52c', '#3a2c08');
+        const ac = roomAct(l.room); let x = chip(76, y + 44, `ACT ${ac}`, ac === 3 ? '#c0392b' : '#25303a'); x = chip(x, y + 44, l.priv ? 'PRIVATE' : 'PUBLIC', l.priv ? '#7a3c8c' : '#2b5d8a'); x = chip(x, y + 44, l.md === 'hs' ? 'HIDE AND SEEK' : bn ? 'BE THE NEIGHBOR' : 'NORMAL', l.md === 'hs' ? '#22837a' : bn ? '#c0612b' : '#6b655a'); if (isFull) x = chip(x, y + 44, 'FULL', UI_RED); if (l.st) x = chip(x, y + 44, `STAFF ${l.st}`, '#e0b52c', '#3a2c08');
         if (l.r) x = chip(x, y + 44, `${l.r} REPORT${l.r === 1 ? '' : 'S'}`, UI_RED); if (fl & 4) x = chip(x, y + 44, 'BASEMENT OPEN', '#2e7d46'); if (fl & 1) x = chip(x, y + 44, 'BLACKOUT', '#15151a'); if (fl & 2) x = chip(x, y + 44, 'NEIGHBOR OFF', '#4f94d4'); if (fl & 16) x = chip(x, y + 44, 'FREDBEAR', '#8a5a00'); if (fl & 32) x = chip(x, y + 44, 'MODS ON', '#9a63c4');
         const time = !l.info ? '' : l.md !== 'n' ? fl & 64 ? l.tl ? `next round in ${clock(l.tl)}` : 'waiting for players' : `round ${l.no}, ${clock(l.tl)} left` : fl & 8 ? 'timer paused' : l.tl < 0 ? 'no map resets' : `resets in ${clock(l.tl)}`;
         g.textAlign = 'left'; g.fillStyle = '#2b5d8a'; if (time) fitText(g, time, 76, y + 93, 210, 23, UI_FONT.type, 'bold'); g.fillStyle = UI_PENCIL; fitText(g, l.names || ' ', time ? 296 : 76, y + 93, time ? 480 : 700, 23, UI_FONT.type); g.textAlign = 'center';
@@ -10638,7 +10680,7 @@ function vmDraw() {
         const sure = VMENU.closeSure === l.room; vmButton(W - 232, y + 62, 164, 42, sure ? 'Sure?' : 'Close', async () => { if (!sure) { VMENU.closeSure = l.room; VMENU.note = 'Close this server? Everyone in it is sent to single player.'; vmDraw(); return; }
           VMENU.closeSure = null; const ok = await serverClose(l); VMENU.note = ok ? 'Closing that server…' : 'Could not reach that server. Try again in a moment.'; if (VMENU.open) vmDraw(); }, { col: UI_RED, small: true });
       });
-      const on = onlCount(); g.textAlign = 'center'; g.fillStyle = '#2e7d46'; if (!solo || list.length) fitText(g, `● ${on} player${on === 1 ? '' : 's'} online · ${srvList().length} server${srvList().length === 1 ? '' : 's'}`, W / 2, 792, 470, 28, UI_FONT.type, 'bold');
+      const on = onlCount(); g.textAlign = 'center'; g.fillStyle = '#2e7d46'; if (!solo || list.length) fitText(g, `● ${on} online · Act 1: ${actStaffCount(1)} · Act 3: ${actStaffCount(3)}`, W / 2, 792, 470, 28, UI_FONT.type, 'bold');
       if (pages > 1) { vmButton(60, 764, 200, 58, '‹ Back', () => { VMENU.srvPage = Math.max(0, pg - 1); vmDraw(); }, { small: true, dim: !pg }); vmButton(W - 260, 764, 200, 58, 'More ›', () => { VMENU.srvPage = Math.min(pages - 1, pg + 1); vmDraw(); }, { small: true, dim: pg >= pages - 1 }); }
     } else if (VMENU.page === 'room') {
       // the clock that resets the map
@@ -10806,7 +10848,7 @@ function vmDraw() {
       vmButton(68, y + 7, 62, 60, '', () => { const f = SOCIAL.friends[r.pid]; if (!f) return; if (f.fav) delete f.fav; else f.fav = 1; socStore(); VMENU.note = f.fav ? `${r.n} is a favorite now.` : `${r.n} isn't a favorite any more.`; vmDraw(); }, { col: r.fav ? '#d9972b' : '#b9b0a0', small: true, key: 'fav' + r.pid, over: () => annIcon(g, 'event', 99, y + 37, 0.95, r.fav ? '#fff3c4' : '#efe8d8') });
       const st = SOCIAL.probes.get(r.pid), w = st?.w;
       const where = !st || st.state === 'checking' ? 'looking…' : st.state === 'offline' ? 'offline' : st.state === 'alone' ? 'online, playing alone'
-        : (w.code ? (w.pub ? `in lobby ${w.code}` : 'in a private lobby') : `in public lobby ${w.idx}`) + ` · ${w.n} playing`;
+        : (w.code ? (w.pub ? `in lobby ${w.code}` : 'in a private lobby') : `in public lobby ${w.idx}`) + ` · Act ${socAct(w)} · ${w.n} playing`;
       g.textAlign = 'left'; g.fillStyle = on(r.pid) ? '#2e6b3c' : UI_PENCIL; fitText(g, (on(r.pid) ? '● ' : '') + where, nx, y + 55, 484 - nx, 24, UI_FONT.type); g.textAlign = 'center';
       const here = socSameLobby(w), canJoin = st?.state === 'lobby' && !here;
       vmButton(500, y + 7, 220, 60, here ? 'With you' : 'Join', () => { if (canJoin) socJoinFriend(r.pid); }, { col: canJoin ? '#2e6b3c' : '#7a7266', dim: !canJoin, small: true });
@@ -10878,7 +10920,7 @@ function vmDraw() {
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'DEL', '0', 'OK'];
     const priv = VMENU.kpMode === 'private', kh = priv ? 86 : 116;
     const O = VMENU.kpOpt ||= { noReset: false, peace: false, hs: false }, opt = (i, label, on, act, col = '#2e7d46') => vmButton(56 + (i % 2) * 462, 320 + (i >> 1) * 68, 450, 60, label, () => { act(); vmDraw(); }, { col: on ? col : '#7a7266', small: true });
-    if (priv) {
+    if (priv && ACT === 1) {
       opt(0, `Hide and Seek (NEW): ${O.hs ? 'ON' : 'OFF'}`, O.hs, () => { O.hs = !O.hs; if (O.hs) O.peace = O.noReset = VMENU.kpFred = false; VMENU.note = O.hs ? 'Hide in his house in the dark. A player is the Neighbor.' : ''; }, '#22837a');
       opt(1, `Fredbear: ${VMENU.kpFred ? 'ON' : 'OFF'}`, VMENU.kpFred, () => { VMENU.kpFred = !VMENU.kpFred; if (VMENU.kpFred) O.peace = O.hs = false; VMENU.note = VMENU.kpFred ? 'Fredbear hunts everyone in this lobby.' : 'The Neighbor is in this lobby.'; }, '#7a3c8c');
       opt(2, `Peaceful: ${O.peace ? 'ON' : 'OFF'}`, O.peace, () => { O.peace = !O.peace; if (O.peace) VMENU.kpFred = O.hs = false; VMENU.note = O.peace ? 'Peaceful: no Neighbor, every door is open, no Keys.' : 'The Neighbor is in this lobby.'; });
@@ -11011,7 +11053,7 @@ function vmUpdate() {
   if (!VMENU.open) return;
   vmPlace(); vmStick();
   if (VMENU.page === 'main' && VMENU.mainSig !== vmMainSig()) vmDraw();
-  if ((VMENU.page === 'bn' || VMENU.page === 'bnm') && elapsed > (VMENU.bnAt || 0)) { VMENU.bnAt = elapsed + 1; vmDraw(); }
+  if ((VMENU.page === 'bn' || VMENU.page === 'bnm' || VMENU.page === 'modes') && elapsed > (VMENU.bnAt || 0)) { VMENU.bnAt = elapsed + 1; vmDraw(); }
   if (VMENU.page === 'room' && MP.joined && elapsed > (VMENU.roomAt || 0)) { VMENU.roomAt = elapsed + 1; vmDraw(); }   // players, minutes and Keys stay up to date
   if (!renderer.xr.isPresenting) return;
   const i = vmPointerHand(), h = vmHit(i);
@@ -11407,10 +11449,10 @@ function shopModel(it) {   // the item's own model, centred, 1 unit big
   const c = box.getCenter(new THREE.Vector3()), k = 0.5 / r, mid = new THREE.Group(); o.position.sub(c); mid.add(o); mid.scale.setScalar(k); m.add(mid); m.visible = false; m.traverse(q => { q.castShadow = false; }); SHOP.holder.add(m); SHOP.items.set(it.node, m); return m;
 }
 // Sorted: free first, then from cheap to dear; the staff's own things last. 'mine' = everything you have.
-const shopRank = it => it.access === 'staff' ? 1e9 : cosClaim(it) ? -1 : cosPrice(it);
-const shopList = tab => [...COS.items.values()].filter(it => (tab === 'mine' ? cosOwned(it.node) : it.slot === tab) && (it.access !== 'staff' || cosOwned(it.node))).sort((a, b) => shopRank(a) - shopRank(b) || (a.label < b.label ? -1 : 1));
+const shopRank = it => it.access === 'staff' || it.access === 'creator' ? 1e9 : cosClaim(it) ? -1 : cosPrice(it);
+const shopList = tab => [...COS.items.values()].filter(it => (tab === 'mine' ? cosOwned(it.node) : it.slot === tab) && (it.access !== 'staff' && it.access !== 'creator' || cosOwned(it.node))).sort((a, b) => shopRank(a) - shopRank(b) || (a.label < b.label ? -1 : 1));
 const SHOP_TIERS = [[3000, 'Legendary', '#d9772b'], [1500, 'Epic', '#7a3c8c'], [800, 'Rare', '#2b6aa8'], [0, 'Common', '#6b6458']];
-const shopTier = it => it.access === 'staff' ? [0, 'Staff', '#a8433a'] : cosClaim(it) ? [0, 'Free', '#2e7d46'] : SHOP_TIERS.find(t => cosPrice(it) >= t[0]);
+const shopTier = it => it.access === 'staff' ? [0, 'Staff', '#a8433a'] : it.access === 'creator' ? [0, 'Creator', '#b3261e'] : cosClaim(it) ? [0, 'Free', '#2e7d46'] : SHOP_TIERS.find(t => cosPrice(it) >= t[0]);
 const shopSig = () => [walletText(), WALLET.own.size, cosString(cosMine()), COS.items.size].join('|');
 function shopDraw() {
   const Q = SHOP, g = Q.ctx; if (!g) return; Q.btns = []; Q.cells = []; Q.sig = shopSig();
@@ -11600,7 +11642,7 @@ function podInit() {
 const WALLS = {};   // the sign in your house: players online (and your chance to be the Neighbor)
 function podDress(r) {   // their gorilla on the stand, in the pose of the day
   if (POD.rig) { const R = POD.rig; for (const o of R.cosObjs || []) o.parent?.remove(o); R.root.parent?.remove(R.root); freeRig(R.root); R.skin?.dispose(); POD.rig = null; } if (!r) return true;
-  if (!COS.ready) return false; const [rgb, worn] = podLive(r), R = makeRig(rgb); if (!R) return false; POD.rig = R; wearCosmetics(R, cosParse(worn, false)); R.root.visible = true; const S = POD_POSES.find(p => p.name === (POD.force || podPose(r))) || POD_POSES[0];
+  if (!COS.ready) return false; const [rgb, worn] = podLive(r), R = makeRig(rgb); if (!R) return false; POD.rig = R; wearCosmetics(R, cosParse(worn, false, r.pid)); R.root.visible = true; const S = POD_POSES.find(p => p.name === (POD.force || podPose(r))) || POD_POSES[0];
   const at = POD.g.position, eye = new THREE.Vector3(at.x + 0.05, at.y + 0.325 + POD_EYE, at.z), yaw = Math.PI / 2, f = new THREE.Vector3(1, 0, 0), x = new THREE.Vector3(0, 0, -1), hand = (s, u, o) => eye.clone().addScaledVector(x, s).addScaledVector(_unitY, u).addScaledVector(f, o);
   const q = new THREE.Quaternion().setFromAxisAngle(_unitY, yaw - Math.PI).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(S.head[1], S.head[0], S.head[2], 'YXZ')));
   poseRig(R, eye, q, yaw, [hand(...S.arms[0]), hand(...S.arms[1])], null, S.curls); R.root.updateMatrixWorld(true); return true;
@@ -12012,7 +12054,7 @@ function bloodMe(fly = null, how = 'nb') {   // I was caught (called before I'm 
 function bloodPeer(p, fly = null, how = 'nb', n = 0) {   // someone else was caught
   if (!p.ready || p.hidden || p.modInvis || !p.avatar.root.visible) return null; const m = p.target, hand = a => Array.isArray(a) ? new THREE.Vector3().fromArray(a) : null, id = p.id + ':' + n;
   if (m?.bn) return ragNeighbor({ at: p.feet.clone(), yaw: p.yaw || 0, fly: fly || new THREE.Vector3(0, 4, 0), id, how });
-  return ragSpawn({ color: p.color, hng: !!p.avatar?.rig?.hng, worn: cosParse(p.cs, !!p.staff), eye: p.head.clone(), yaw: p.yaw || 0, hands: m ? [hand(m.l), hand(m.r)] : null, dir: fly ? fly.clone().setY(0).normalize() : ragAway(p.head), fly, id, how });
+  return ragSpawn({ color: p.color, hng: !!p.avatar?.rig?.hng, worn: cosParse(p.cs, !!p.staff, p.pid), eye: p.head.clone(), yaw: p.yaw || 0, hands: m ? [hand(m.l), hand(m.r)] : null, dir: fly ? fly.clone().setY(0).normalize() : ragAway(p.head), fly, id, how });
 }
 /* ---- Dead: for three seconds you stay where your head was. You can look around and see your own body lying there, everything is
    grey, then you're back at the start. */
@@ -12031,8 +12073,10 @@ function deadStep(dt) {
    make one up; they're kept on your device and shown to everyone you meet. */
 const TITLES = { 'HN-2682-PUA3': 'First Man',   // the first person who ever joined the game
   'HN-NBKW-4XAU': 'First Person',   // a thank you
+  'HN-K52F-HLUR': 'Content Creator', 'HN-SRRW-RA37': 'Content Creator', 'HN-9MSU-J2Y7': 'Content Creator', 'HN-DNDL-TXXY': 'Content Creator', 'HN-8LC4-MWQL': 'Content Creator',
   'HN-EHJD-QTGG': 'Tester' };   // tests the app: a green badge, no mod powers
 const isTester = pid => TITLES[pid] === 'Tester';
+const CREATOR = 'Content Creator', isCreator = pid => TITLES[pid] === CREATOR;   // a red name tag and their own badge, no mod powers
 const TITLE = { mine: socLoad('title', null) };   // { x: text ('' = none), ts, sig }
 const titleClean = x => { const t = String(x || '').replace(/[^A-Za-z0-9 !?'&_-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18); return badName(t.replace(/[^A-Za-z0-9 ]/g, '')) || !ROLES[PROFILE.pid] && RESERVED.test(t) ? '' : t; };
 const myTitle = () => TITLE.mine ? TITLE.mine.x : TITLES[PROFILE.pid] || '';
@@ -12059,7 +12103,7 @@ async function titlePeer(p, tt) {   // someone's title: only shown when it's rea
    the co-owner gets an answer. It stays on this headset. */
 const PIDRE = /^HN-[A-Z0-9]{4}-[A-Z0-9]{4}$/, DB = { m: new Map(), ready: false, dirty: false, at: 0, saveAt: 0, ask: new Map(), show: 'all', sort: 'seen', find: '', pid: null };
 const HIST = socLoad('hist', []);   // my last servers: [name, when, private]
-function histAdd() { const n = MP.code ? `${MP.isPublic === false ? 'Private' : 'Lobby'} ${MP.code}` : `Public lobby ${MP.lobbyIndex}`, l = HIST[0]; if (l && l[0] === n && Date.now() - l[1] < 600000) return; HIST.unshift([n, Date.now()]); HIST.length = Math.min(HIST.length, 20); socSave('hist', HIST); }
+function histAdd() { const n = `Act ${ACT} · ` + (MP.code ? `${MP.isPublic === false ? 'Private' : 'Lobby'} ${MP.code}` : `Public lobby ${MP.lobbyIndex}`), l = HIST[0]; if (l && l[0] === n && Date.now() - l[1] < 600000) return; HIST.unshift([n, Date.now()]); HIST.length = Math.min(HIST.length, 20); socSave('hist', HIST); }
 const KNOWN = socLoad('known', {});   // everybody I met lately: player ID -> [name, when]
 function knownAdd(pid, name) { if (!PIDRE.test(pid) || !name || pid === PROFILE.pid) return; const w = KNOWN[pid]; if (w && w[0] === name && Date.now() - w[1] < 3600e3) return; KNOWN[pid] = [repStr(name, 16), Date.now()]; const l = Object.entries(KNOWN); if (l.length > 400) for (const [q] of l.sort((a, b) => a[1][1] - b[1][1]).slice(0, 80)) delete KNOWN[q]; socSave('known', KNOWN); }
 const dbNum = (v, max = 9999999) => Number.isFinite(+v) ? Math.min(max, Math.max(0, Math.floor(+v))) : 0;
@@ -12068,7 +12112,7 @@ function dbSave() { DB.dirty = false; const l = [...DB.m.values()].sort((a, b) =
 function dbPut(pid, o, at = Date.now()) {
   if (!PIDRE.test(pid)) return null; let e = DB.m.get(pid); if (!e) DB.m.set(pid, e = { pid, n: '', at: 0, first: at, h: [] }); for (const k in o) if (o[k] !== undefined && o[k] !== null && !(k === 'n' && (!o.n || at < e.at && e.n))) e[k] = o[k]; if (at > e.at) e.at = at; DB.dirty = true; return e;
 }
-const dbCard = () => ({ t: 'dbc', pid: PROFILE.pid, n: MP.me.name, c: colorNum(MP.me.color), cs: cosString(cosMine()).slice(0, 700), tt: myTitle(), w: STATS.w, k: STATS.k, y: walletRich() ? 0 : WALLET.n, m: STATS.t, b: UPD.build, d: PASS.me ? 1 : 0, h: HIST.slice(0, 12), sv: MP.joined ? MP.code || 'public ' + MP.lobbyIndex : '' });
+const dbCard = () => ({ t: 'dbc', pid: PROFILE.pid, n: MP.me.name, c: colorNum(MP.me.color), cs: cosString(cosMine()).slice(0, 700), tt: myTitle(), w: STATS.w, k: STATS.k, y: walletRich() ? 0 : WALLET.n, m: STATS.t, b: UPD.build, d: PASS.me ? 1 : 0, h: HIST.slice(0, 12), sv: MP.joined ? `Act ${ACT}, ${MP.code || 'public ' + MP.lobbyIndex}` : '' });
 async function dbAsk() {   // the page is open: ask everybody
   if (!iAmTop() || !DIR.t || performance.now() - DB.at < 9000) return; DB.at = performance.now(); const t = DIR.t, ts = Date.now(), sig = await staffSign(`dbq|${PROFILE.pid}|${ts}`), m = { t: 'dbq', pid: PROFILE.pid, ts, sig }; t.send(m); if (MP.joined) mpSend(m);
 }
@@ -12078,15 +12122,15 @@ async function dbAsked(m, reply, pass = false) {   // somebody asks: is it reall
 }
 function dbGot(m, from = null) {   // the host hands on what his server says; the one who asked keeps it
   if (!iAmTop()) { if (MP.isHost() && m.t === 'dbc') for (const A of DB.ask.values()) if (performance.now() - A.at < 15000) A.reply(m); return; } dbLoad();
-  if (m.t === 'dbc') { const c = Array.isArray(m.h) ? m.h.slice(0, 12).filter(h => Array.isArray(h) && typeof h[0] === 'string' && Number.isFinite(h[1])).map(h => [repStr(h[0], 24), h[1]]) : []; dbPut(m.pid, { n: cleanName(repStr(m.n, 16), m.pid), c: dbNum(m.c, 0xffffff), cs: repStr(m.cs, 700), tt: repStr(m.tt, 18), w: dbNum(m.w), k: dbNum(m.k), y: dbNum(m.y), m: dbNum(m.m), d: m.d ? 1 : 0, b: dbNum(m.b, 1e15), h: c, sv: repStr(m.sv, 14), on: Date.now() }); }
+  if (m.t === 'dbc') { const c = Array.isArray(m.h) ? m.h.slice(0, 12).filter(h => Array.isArray(h) && typeof h[0] === 'string' && Number.isFinite(h[1])).map(h => [repStr(h[0], 24), h[1]]) : []; dbPut(m.pid, { n: cleanName(repStr(m.n, 16), m.pid), c: dbNum(m.c, 0xffffff), cs: repStr(m.cs, 700), tt: repStr(m.tt, 18), w: dbNum(m.w), k: dbNum(m.k), y: dbNum(m.y), m: dbNum(m.m), d: m.d ? 1 : 0, b: dbNum(m.b, 1e15), h: c, sv: repStr(m.sv, 24), on: Date.now() }); }
   else if (Array.isArray(m.l)) for (const r of m.l.slice(0, 400)) if (Array.isArray(r) && PIDRE.test(r[0]) && r[2] <= Date.now()) dbPut(r[0], { n: cleanName(repStr(r[1], 16), r[0]) }, dbNum(r[2], 1e14));
   DB.redraw = true;
 }
 setInterval(() => {   // who is here right now, and everybody on the leaderboard
   for (const p of MP.peers.values()) if (p.pid && p.target && !p.ghost) knownAdd(p.pid, p.name); if (!iAmTop()) return; dbLoad();
-  for (const p of MP.peers.values()) if (p.pid && p.target && !p.ghost) { const e = dbPut(p.pid, { n: p.name, c: colorNum(p.color), cs: p.cs || undefined, tt: p.title || '', sv: MP.code || 'public ' + MP.lobbyIndex, on: Date.now() }), n = MP.code ? `${MP.isPublic === false ? 'Private' : 'Lobby'} ${MP.code}` : `Public lobby ${MP.lobbyIndex}`; e.h ||= []; if (e.h[0]?.[0] !== n) { e.h.unshift([n, Date.now()]); e.h.length = Math.min(e.h.length, 12); } }
+  for (const p of MP.peers.values()) if (p.pid && p.target && !p.ghost) { const e = dbPut(p.pid, { n: p.name, c: colorNum(p.color), cs: p.cs || undefined, tt: p.title || '', sv: `Act ${ACT}, ${MP.code || 'public ' + MP.lobbyIndex}`, on: Date.now() }), n = `Act ${ACT} · ` + (MP.code ? `${MP.isPublic === false ? 'Private' : 'Lobby'} ${MP.code}` : `Public lobby ${MP.lobbyIndex}`); e.h ||= []; if (e.h[0]?.[0] !== n) { e.h.unshift([n, Date.now()]); e.h.length = Math.min(e.h.length, 12); } }
   for (const r of LB.rows.values()) if (!((DB.m.get(r[0])?.lb || 0) >= r[5])) dbPut(r[0], { n: r[1], w: r[2], k: r[3], y: r[4], m: r[6] || undefined, lb: r[5] }, r[5]);
-  for (const q of SRV.solo.values()) if (PIDRE.test(q.pid)) dbPut(q.pid, { n: q.n, sv: 'alone', on: Date.now() }); if (DB.dirty && performance.now() - DB.saveAt > 20000) { DB.saveAt = performance.now(); dbSave(); } if (VMENU.open && VMENU.page === 'db') { dbAsk(); if (DB.redraw) { DB.redraw = false; vmDraw(); } } else if (VMENU.open && VMENU.page === 'dbp') dbAsk();
+  for (const q of SRV.solo.values()) if (PIDRE.test(q.pid)) dbPut(q.pid, { n: q.n, sv: q.ac === 3 ? 'alone3' : 'alone', on: Date.now() }); if (DB.dirty && performance.now() - DB.saveAt > 20000) { DB.saveAt = performance.now(); dbSave(); } if (VMENU.open && VMENU.page === 'db') { dbAsk(); if (DB.redraw) { DB.redraw = false; vmDraw(); } } else if (VMENU.open && VMENU.page === 'dbp') dbAsk();
 }, 3000);
 const dbOnline = e => Date.now() - (e.on || 0) < 25000, isBanned = pid => signedBan(SOCIAL.badlist[pid]) || SOCIAL.bans[pid]?.kind === 'ban', repCount = pid => SOCIAL.reports.filter(r => r.pid === pid).length;
 const playText = m => m >= 60 ? `${Math.floor(m / 60).toLocaleString('en-US')} h ${m % 60} min` : `${m || 0} min`, agoText = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
@@ -12223,7 +12267,7 @@ function dbPage(g, W, sub) {   // (in the mod menu, under its tabs)
   const at = vmScroll('db', l.length, per, 340, 478), w = l.length > per ? W - 190 : W - 120; if (!l.length) sub('Nobody found.', 540, UI_PENCIL);
   l.slice(at, at + per).forEach((e, i) => {
     const y = 340 + i * 96; vmButton(60, y, w, 88, '', () => { DB.pid = e.pid; VMENU.page = 'dbp'; VMENU.note = ''; vmDraw(); }, { raw: true }); const hov = VMENU.btns.length - 1 === VMENU.hover, r = ROLES[e.pid], ban = isBanned(e.pid); g.fillStyle = hov ? '#f3e27a' : ban ? 'rgba(240,190,180,0.6)' : dbOnline(e) ? 'rgba(214,236,208,0.75)' : 'rgba(255,255,255,0.45)'; g.fillRect(60, y, w, 88); inkBox(g, 60, y, w, 88, hov ? UI_INK : UI_PENCIL, hov ? 4 : 2); swatch(g, 104, y + 44, 26, e.c);
-    g.textAlign = 'left'; g.fillStyle = UI_INK; fitText(g, e.n || '(no name yet)', 146, y + 27, 330, 32, UI_FONT.type, 'bold'); g.fillStyle = UI_PENCIL; fitText(g, `${e.pid}${r ? ' · ' + ROLE_SAY[r] : ''}${e.tt || TITLES[e.pid] ? ' · ' + (e.tt || TITLES[e.pid]) : ''}`, 146, y + 61, 400, 22, UI_FONT.type); g.textAlign = 'right'; g.fillStyle = ban ? UI_RED : dbOnline(e) ? '#2e7d46' : UI_PENCIL; fitText(g, ban ? 'BANNED' : dbOnline(e) ? `● ${e.sv === 'alone' ? 'playing alone' : 'in ' + (e.sv || 'the game')}` : 'seen ' + agoText(e.at), 60 + w - 14, y + 27, 270, 23, UI_FONT.type, 'bold'); g.fillStyle = UI_PENCIL; fitText(g, `${(e.w || 0).toLocaleString('en-US')} wins · ${(e.k || 0).toLocaleString('en-US')} kills · ${(e.y || 0).toLocaleString('en-US')} Keys · ${playText(e.m || 0)}`, 60 + w - 14, y + 61, 340, 21, UI_FONT.type); g.textAlign = 'center';
+    g.textAlign = 'left'; g.fillStyle = UI_INK; fitText(g, e.n || '(no name yet)', 146, y + 27, 330, 32, UI_FONT.type, 'bold'); g.fillStyle = UI_PENCIL; fitText(g, `${e.pid}${r ? ' · ' + ROLE_SAY[r] : ''}${e.tt || TITLES[e.pid] ? ' · ' + (e.tt || TITLES[e.pid]) : ''}`, 146, y + 61, 400, 22, UI_FONT.type); g.textAlign = 'right'; g.fillStyle = ban ? UI_RED : dbOnline(e) ? '#2e7d46' : UI_PENCIL; fitText(g, ban ? 'BANNED' : dbOnline(e) ? `● ${/^alone/.test(e.sv) ? `alone in Act ${e.sv === 'alone3' ? 3 : 1}` : 'in ' + (e.sv || 'the game')}` : 'seen ' + agoText(e.at), 60 + w - 14, y + 27, 270, 23, UI_FONT.type, 'bold'); g.fillStyle = UI_PENCIL; fitText(g, `${(e.w || 0).toLocaleString('en-US')} wins · ${(e.k || 0).toLocaleString('en-US')} kills · ${(e.y || 0).toLocaleString('en-US')} Keys · ${playText(e.m || 0)}`, 60 + w - 14, y + 61, 340, 21, UI_FONT.type); g.textAlign = 'center';
   });
   return `${l.length.toLocaleString('en-US')} of ${DB.m.size.toLocaleString('en-US')} players. Tap one for everything about them.`;
 }
@@ -12233,7 +12277,7 @@ function dbFindPage(g, W, title, sub) {
   sub(`${dbList().length} found`, 780, UI_PENCIL); vmButton(212, 850, 600, 96, 'Show them', () => { VMENU.page = 'db'; VMENU.sc = { ...VMENU.sc, db: 0 }; vmDraw(); }, { col: '#2e6b3c' });
 }
 function dbOnePage(g, W, title, sub) {   // everything about one player
-  const e = DB.m.get(DB.pid); if (!e || !iAmTop()) { VMENU.page = 'db'; return vmDraw(); } const role = ROLES[e.pid], id = socPeerOf(e.pid), ban = isBanned(e.pid), n = e.n || e.pid, cos = COS.ready ? Object.values(cosParse(e.cs, !!role)).flatMap(cosList).map(q => COS.items.get(q)?.name).filter(Boolean) : []; title(n); const go = (pg, x = {}) => () => { Object.assign(VMENU, { page: pg, note: '' }, x); vmDraw(); };
+  const e = DB.m.get(DB.pid); if (!e || !iAmTop()) { VMENU.page = 'db'; return vmDraw(); } const role = ROLES[e.pid], id = socPeerOf(e.pid), ban = isBanned(e.pid), n = e.n || e.pid, cos = COS.ready ? Object.values(cosParse(e.cs, !!role, e.pid)).flatMap(cosList).map(q => COS.items.get(q)?.name).filter(Boolean) : []; title(n); const go = (pg, x = {}) => () => { Object.assign(VMENU, { page: pg, note: '' }, x); vmDraw(); };
   sub(`ID ${e.pid}${role ? ' · ' + ROLE_SAY[role] : ''} · ${dbOnline(e) ? 'online now' : 'seen ' + agoText(e.at)}`); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(60, 190, W - 120, 322); inkBox(g, 60, 190, W - 120, 322, UI_PENCIL, 2); swatch(g, 116, 244, 34, e.c); g.textAlign = 'left';
   const row = (k, v, y, x = 170, w = 380) => { g.fillStyle = UI_PENCIL; fitText(g, k, x, y, 120, 21, UI_FONT.type); g.fillStyle = UI_INK; fitText(g, v, x + 112, y, w - 112, 25, UI_FONT.type, 'bold'); }; row('Color', '#' + (e.c ?? 0).toString(16).padStart(6, '0').toUpperCase(), 218); row('Title', e.tt || TITLES[e.pid] || 'none', 250); row('Keys', role ? 'endless' : (e.y || 0).toLocaleString('en-US'), 282); row('Playtime', playText(e.m || 0), 314); row('Wins', (e.w || 0).toLocaleString('en-US'), 346); row('Kills', (e.k || 0).toLocaleString('en-US'), 378);
   row('Reports', String(repCount(e.pid)), 410); row('Headset', devOf(e.pid) || e.d ? 'known' : 'not known yet', 442); g.fillStyle = UI_PENCIL; fitText(g, 'Wearing', 80, 478, 80, 21, UI_FONT.type); g.fillStyle = UI_INK; fitText(g, cos.length ? cos.join(', ') : e.cs === undefined ? 'not known yet' : 'nothing', 170, 478, 780, 23, UI_FONT.type, 'bold');
@@ -12248,26 +12292,93 @@ function dbOnePage(g, W, title, sub) {   // everything about one player
     [`Reports (${repCount(e.pid)})`, go('repd', { repPid: e.pid, repBack: 'dbp', rdPage: 0 }), '#c0612b', true], [id ? 'Go to them' : 'Join their server', () => { if (id) { const q = MP.peers.get(id); if (BN.me) { VMENU.note = 'Not while you are the Neighbor.'; vmDraw(); return; } modGoTo(q.feet.clone()); vmToggle(false); } else if (L?.l) srvJoin(L.l); }, '#2e7d46', !!id || !!L?.l], [e.pid === PROFILE.pid ? 'That is you' : id ? 'Bring them here' : 'Not in your server', () => { mpSend({ t: 'mm', k: 'summon', p: modFeet(), o: 1 }, id); VMENU.note = `${n} is coming to you.`; vmDraw(); }, '#2e7d46', !!id]];
   B.forEach(([t, act, col, ok], i) => vmButton(60 + i % 3 * 304, 524 + Math.floor(i / 3) * 74, 296, 66, t, act, { col: ok ? col : '#9a9184', dim: !ok, small: true, tight: true })); sub(VMENU.note || (SOCIAL.ords.some(m => m.pid === e.pid) ? 'Something is still on its way: it gets there when they are online.' : 'What you do here also works when they are in another server.'), 840, VMENU.note ? '#2e6b3c' : UI_PENCIL); vmButton(312, 872, 400, 88, 'Back', go('db'));
 }
-window.addEventListener('keydown', e => { if (e.key === 'y' && gameStarted) vmToggle(); if (e.key === 'f' && flashDark() && !renderer.xr.isPresenting) FLASH.on = !FLASH.on; });
+liveOn(window, 'keydown', e => { if (e.key === 'y' && gameStarted) vmToggle(); if (e.key === 'f' && flashDark() && !renderer.xr.isPresenting) FLASH.on = !FLASH.on; });
 
 /* ---------- lobbies: codes, public directory, random join ---------- */
 MP.code = null; MP.isPublic = true;
-function mpRoomName() { return MP.code ? 'lobby-' + MP.code : NET.LOBBY + '-' + MP.lobbyIndex; }
+function mpRoomName() { return roomOf(ACT, MP.code, MP.lobbyIndex); }
+let actLeaving = false;
+async function actGo(act, then = {}) {   // to the other Act; then: what to do there (a lobby, a page of the menu)
+  if (act === ACT || actLeaving) return; actLeaving = true; if (VMENU.open) vmToggle(false); srStop();
+  const say = (t, s) => { mpNotice(t); mpNoticeUntil = performance.now() + s * 1000; }; say(`Loading Act ${act}...`, 60); Sfx.setChase(false);
+  let to = 'act3.html' + location.search; if (act === 1) { to = 'index.html' + location.search; try { to = sessionStorage.getItem('hngt_home') || to; } catch (_) {} }
+  let page = ''; for (let i = 0; i < 3 && !page; i++) try { const r = await fetch(to, { cache: 'no-cache' }), t = r.ok ? await r.text() : ''; if (t.includes(`\nconst ACT = ${act};`)) page = t; } catch (_) {} finally { if (!page) await new Promise(q => setTimeout(q, 1000)); }
+  if (!page) { actLeaving = false; say(`Act ${act} did not load. Check your internet and try again.`, 8); return; }   // (you're still where you were)
+  mpLeave(); playMode = 'single'; UPD.play = true;   // (the others see you leave, and whoever is next runs their game)
+  try { sessionStorage.setItem('hngt_goto', JSON.stringify({ act, at: Date.now(), ...then })); if (ACT === 1) sessionStorage.setItem('hngt_home', UPD.home); } catch (_) {}
+  await new Promise(q => setTimeout(q, 900)); await Promise.race([Promise.allSettled([...LIFE.nets].map(async r => r.leave())), new Promise(q => setTimeout(q, 1500))]);
+  const doc = new DOMParser().parseFromString(page, 'text/html'); page = ''; actDrop();
+  history.replaceState(null, '', to); document.title = doc.title; document.body.className = '';
+  const run = (old, type) => { const s = document.createElement('script'); if (type) s.type = type; s.textContent = old.textContent; document.body.append(s); }, code = doc.querySelector('script[type="module"]');
+  const upd = [...doc.scripts].find(s => s.textContent.includes('window.UPD = {')); for (const s of doc.body.querySelectorAll('script')) s.remove();
+  document.body.replaceChildren(...doc.body.childNodes, renderer.domElement); run(upd); window.UPD.play = true; run(code, 'module');
+}
+function actDrop() {   // this Act stops for good
+  const R = renderer, X = R.xr; try { camOn(false); CAM.snap?.terminate(); const gl = R.getContext(); for (const b of CAM.pbo) gl.deleteBuffer(b.id); } catch (e) { console.warn('[act]', e); }
+  R.setAnimationLoop(null); LIFE.gone = true; LIFE.off.abort(); for (const h of LIFE.timers) { window.clearTimeout(h); window.clearInterval(h); } LIFE.timers.clear();
+  try { VOICE.stream?.getTracks().forEach(t => t.stop()); audioCtx?.close(); } catch (_) {}
+  const pads = grips.map(g => g.userData.raw || null); for (let i = 0; i < 2; i++) for (const g of [X.getController(i), X.getControllerGrip(i)]) { g.removeFromParent(); g.clear(); g._listeners = undefined; g.userData = {}; }
+  R.setRenderTarget(null); R.setOpaqueSort(null); R.setTransparentSort(null); const all = [...LIFE.gpu].map(r => r.deref()).filter(Boolean), eye = all.find(o => o.isXRRenderTarget), stay = new Set(eye ? [eye, eye.texture, eye.depthTexture] : []); LIFE.gpu.clear();   // (the eye pictures belong to the VR session)
+  for (const o of all) { delete o.actRef; if (stay.has(o)) continue; try { o.dispose(); if (o.isTexture) o.source?.data?.close?.(); } catch (e) { console.warn('[act]', e); } }
+  R.renderLists.dispose(); scene.clear(); window.ACT_KEEP = { renderer: R, pads, live: { ...SET_LIVE } }; window.__ready = window.__booted = false;
+}
+function actArrive(w) {   // true: you have a place to be, no random lobby needed
+  if (w.page) { setTimeout(() => { if (gameStarted && !naming()) { vmToggle(true); VMENU.page = w.page; VMENU.note = ''; vmDraw(); } }, 1500); return false; }
+  if (w.how === 'code' && /^\d{4,6}$/.test(w.code)) { mpSwitchLobby(w.code, w.pub, true, !!w.any).then(() => { if (w.who && MP.joined) mpNotice(`Joined ${w.who}.`); }); return true; }
+  if (w.how === 'idx') { MP.code = null; MP.isPublic = true; MP.lobbyIndex = Math.max(1, w.idx | 0); playMode = 'multi'; MP.creating = false; MP.anyRoom = !w.who; if (!VOICE.asked) voiceAutoStart(); mpJoin(); return true; }
+  return false;
+}
+function actOther(code) {   // you typed the code of a public lobby in the other Act
+  const now = performance.now(), here = DIR.seen.get(roomOf(ACT, code)), o = 4 - ACT, l = DIR.seen.get(roomOf(o, code)); if (here && now - here.at < 9000 || !l || now - l.at > 9000 || !(l.n > 0)) return false;
+  actGo(o, { how: 'code', code, pub: true }); return true;
+}
+function actNobody(code) { const t = MP.transport; setTimeout(() => { if (MP.transport === t && MP.code === code && !MP.peers.size) { mpNotice(`Nobody is in lobby ${code} in Act ${ACT}. Is your friend in Act ${4 - ACT}?`); mpNoticeUntil = performance.now() + 12000; } }, 14000); }
+// how many people play an Act: in public lobbies (everybody sees that), and everywhere (staff)
+const actCount = a => { const now = performance.now(), mine = MP.joined && a === ACT ? mpRoomName() : ''; let n = mine ? MP.count() : 0; for (const l of DIR.seen.values()) if (now - l.at < 9000 && l.n > 0 && l.room !== mine && roomAct(l.room) === a) n += l.n; return n; };
+const actStaffCount = a => srvList().reduce((n, l) => n + (roomAct(l.room) === a ? l.n : 0), 0) + srvSolo().filter(q => (q.ac || 1) === a).length;
+const ACT_PIC = {};
+function actPic(a) { const P = ACT_PIC[a] ||= (() => { const i = new Image(); i.onload = () => { i.ok = true; if (VMENU.open && VMENU.page === 'modes') vmDraw(); }; i.src = `icons/act${a}.jpg`; return i; })(); return P.ok ? P : null; }
+const MODES = [['n', 'Normal', '#2e7d46', 'Get into his basement, together or alone.'], ['sr', 'Speedrun', '#2b6aa8', 'Get out of the basement as fast as you can.'], ['bn', 'Be the Neighbor', '#a8433a', 'One player is the Neighbor and hunts the others.']];
+function modesPage(g, W, title, sub) {
+  const M = MODES.find(m => m[0] === VMENU.gm) || MODES[VMENU.page === 'sr' ? 1 : VMENU.page === 'bn' ? 2 : 0], k = M[0], F = UI_FONT.type; VMENU.page = 'modes'; VMENU.gm = k;
+  title('Game modes'); sub(VMENU.note || M[3], undefined, VMENU.note ? '#2e6b3c' : undefined);
+  MODES.forEach(([id, n, c], i) => vmButton(60 + i * 306, 186, 292, 92, n, () => { VMENU.gm = id; VMENU.note = ''; vmDraw(); }, { col: k === id ? c : '#9a9184' }));
+  g.fillStyle = M[2]; g.fillRect(60, 292, 904, 6);
+  [1, 3].forEach((a, i) => {
+    const x = 60 + i * 462, y = 322, w = 442, h = 300, soon = a === 3 && k !== 'n', here = a === ACT, in_ = here && (k === 'n' ? !BN.on && !SR.on : false), pic = actPic(a);
+    const play = () => {
+      if (soon) { VMENU.note = `${M[1]} in Act 3 is coming soon!`; vmDraw(); return; } if (in_) { vmToggle(false); return; }
+      if (!here) { actGo(a, k === 'n' ? { how: 'rand' } : { page: k }); return; }
+      if (k !== 'n') { VMENU.page = k; VMENU.note = ''; vmDraw(); return; } vmToggle(false); srStop(); mpJoinRandom();
+    };
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(x + 6, y + 7, w, h); g.fillStyle = '#25303a'; g.fillRect(x, y, w, h); if (pic) g.drawImage(pic, x, y, w, h);
+    if (soon) { g.fillStyle = 'rgba(20,18,16,0.62)'; g.fillRect(x, y, w, h); g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(-0.13); g.fillStyle = '#ffd23f'; g.fillRect(-205, -42, 410, 84); inkBox(g, -205, -42, 410, 84, UI_INK, 5); g.fillStyle = UI_INK; fitText(g, 'COMING SOON', 0, 5, 370, 58, UI_FONT.marker); g.restore(); }
+    inkBox(g, x, y, w, h, in_ ? '#2e6b3c' : UI_INK, 7); g.fillStyle = 'rgba(37,48,58,0.9)'; g.fillRect(x + 14, y + 14, 138, 56); g.fillStyle = '#fff8e6'; g.textAlign = 'center'; fitText(g, `Act ${a}`, x + 83, y + 45, 120, 42, UI_FONT.marker);
+    vmButton(x, y, w, h, '', play, { raw: true, key: 'pic' + a + k });
+    vmButton(x, y + h + 16, w, 96, soon ? 'Coming soon' : in_ ? 'You are here' : `Play Act ${a}`, play, { col: soon ? '#9a9184' : in_ ? '#2e6b3c' : M[2] });
+    if (k === 'n') { const n = actCount(a); g.fillStyle = n ? '#2e6b3c' : UI_PENCIL; fitText(g, MP.mode === 'off' ? ' ' : n ? `● ${n} playing in public lobbies` : 'No public lobbies right now', x + w / 2, y + h + 146, w, 27, F, 'bold'); }
+  });
+  g.fillStyle = UI_PENCIL; fitText(g, k === 'n' ? 'Each Act has its own lobbies. Only you go there, the others play on.' : ' ', W / 2, 815, 880, 30, F);
+  vmButton(312, 868, 400, 88, 'Back', () => { VMENU.page = 'main'; VMENU.note = ''; vmDraw(); });
+}
+
 // Leaving a lobby (or restarting alone): back to your spawn, and the whole game starts over: items,
 // doors, puzzle, traps, the Neighbor and everything he learned about you.
 function restartEverything() { srStop(); mindReset(); if (worldReady) { if (fredbearMode) setFredbearMode(false); resetGame(); MP.worldAt = performance.now(); } }
-function mpLeaveToSolo() {
+function mpLeaveToSolo(keep = false) {   // keep: your own world goes on as it is
   const wasIn = MP.joined;
   mpLeave(); MP.code = null; MP.isPublic = true; MP.lobbyIndex = 1; playMode = 'single';
-  restartEverything();
+  if (!keep) restartEverything();
   mpNotice(wasIn ? 'Left the lobby. New game, playing alone.' : 'New game. The Neighbor forgot everything.');
 }
 async function mpSwitchLobby(code, isPublic, joining, anyRoom = false) {   // anyRoom: picked from the public list, another server is just as good
   if (banBlocked()) return;
+  if (joining && isPublic == null && actOther(code)) return;   // (that public lobby is in the other Act)
   mpLeave(); mindReset();   // a new lobby: a Neighbor who doesn't know you yet
   MP.code = code; MP.isPublic = isPublic; MP.lobbyIndex = 1; playMode = 'multi'; MP.creating = !joining; MP.anyRoom = anyRoom;
   if (!VOICE.asked) voiceStart();
   await mpJoin(); if (!MP.joined || MP.code !== code) return;   // (offline, or you picked something else meanwhile)
+  if (joining && isPublic == null) actNobody(code);
   mpNotice(joining ? `Joined lobby ${code}` : `Made ${isPublic ? 'public' : 'private'} lobby ${code}. Friends join with code ${code}.`);
 }
 // Directory: a shared room where the host of each public lobby says "here I am, N players" every few seconds.
@@ -12283,7 +12394,7 @@ async function dirOpen() {
         onlHeard(m, from); if (m.t === 'lob') splitHeard(m, from);
         if ((m.t === 'lob' || m.t === 'bnl' && bnHeard(m)) && typeof m.room === 'string') { if (srvFuller(DIR.seen, m, from)) DIR.seen.set(m.room, { room: m.room, code: m.code, idx: m.idx, n: m.n | 0, from, at: performance.now(), ...bnHeard(m) }); }
         else if (m.t === 'lask') srvAnswer(m, from, t); else if (m.t === 'lsv') srvGot(m, from);
-        else if (m.t === 'solo') { if (STAFF.ok && !m.off) SRV.solo.set(from, { n: cleanName(repStr(m.n, 16), repStr(m.id, 12)), pid: repStr(m.id, 12), r: Math.max(0, m.r | 0), at: performance.now() }); else SRV.solo.delete(from); }
+        else if (m.t === 'solo') { if (STAFF.ok && !m.off) SRV.solo.set(from, { n: cleanName(repStr(m.n, 16), repStr(m.id, 12)), pid: repStr(m.id, 12), ac: m.ac === 3 ? 3 : 1, r: Math.max(0, m.r | 0), at: performance.now() }); else SRV.solo.delete(from); }
         else if (m.t === 'gone') { for (const S of [DIR.seen, SRV.seen]) if (S.get(m.room)?.from === from) S.delete(m.room); }
         else if (m.t === 'cls') serverClosing(m); else if (m.t === 'ann') annGot(m, true); else if (m.t === 'lb') lbGot(m); else if (m.t === 'dbq') dbAsked(m, a => t.send(a, from), MP.joined && MP.isHost()); else if (m.t === 'dbc' || m.t === 'dbn') dbGot(m);
       };
@@ -12307,7 +12418,7 @@ function splitHeard(m, from) {
   if (n + MP.count() > NET.MAX_PLAYERS || SPLIT.tries >= 2) { if (!MP.peers.size && MP.anyRoom && !BN.on) { SPLIT.next = now + 20000; FULL.set(m.room, now); mpNotice("Can't reach the players in this server. Finding you another one..."); mpAnyServer(); } return; }
   SPLIT.next = now + 10000; SPLIT.tries++; MP.transport?.again?.();
 }
-const soloSay = to => { if (DIR.t && DIR.solo && !ghost() && !MP.joined) DIR.t.send({ t: 'solo', n: MP.me.name, id: PROFILE.pid, r: Object.keys(SOCIAL.gotreps).length }, to); };
+const soloSay = to => { if (DIR.t && DIR.solo && !ghost() && !MP.joined) DIR.t.send({ t: 'solo', ac: ACT, n: MP.me.name, id: PROFILE.pid, r: Object.keys(SOCIAL.gotreps).length }, to); };
 function dirAnnounce(to) {   // (private lobbies are never announced)
   if (!DIR.t || !MP.joined || MP.isPublic !== true || !MP.isHost() || ghost()) return;
   DIR.t.send({ t: 'lob', room: mpRoomName(), code: MP.code, idx: MP.lobbyIndex, n: MP.count(), ...bnAnnounce() }, to);
@@ -12324,7 +12435,7 @@ function dirUpdate() {
   if (!DIR.t) { if (now > DIR.retryAt) dirOpen(); return; }
   if (solo && !ghost()) { if (!DIR.solo || now - (DIR.soloAt || 0) > 4500) { DIR.solo = true; DIR.soloAt = now; soloSay(); } } else if (DIR.solo) { DIR.solo = false; DIR.t.send({ t: 'solo', off: 1 }); }
   const cn = MP.joined ? MP.count() : 0; if (now - DIR.lastSent > 2000 || cn !== DIR.n && now - DIR.lastSent > 250) { DIR.lastSent = now; DIR.n = cn; dirAnnounce(); srvPush(); } onlSay(now);
-  if (srvOpen()) { if (now - SRV.askAt > 2500) srvAsk(); const sg = onlCount() + srvList().map(l => l.room + l.n + l.names + l.r + l.fl + l.st + l.no + '/' + (l.tl >> 1)).join() + srvSolo().map(q => q.pid + q.n + q.r); if (sg !== SRV.sig) { SRV.sig = sg; vmDraw(); } }
+  if (srvOpen()) { if (now - SRV.askAt > 2500) srvAsk(); const sg = onlCount() + srvList().map(l => l.room + l.n + l.names + l.r + l.fl + l.st + l.no + '/' + (l.tl >> 1)).join() + srvSolo().map(q => q.pid + q.n + q.r + q.ac); if (sg !== SRV.sig) { SRV.sig = sg; vmDraw(); } }
 }
 /* SERVER BROWSER (owner and moderators): every lobby, private ones too, and who is playing alone (nobody can join them).
    A private lobby's code is only ever sent to someone who proves with their staff key that they're staff. */
@@ -12412,7 +12523,7 @@ function serverClosed(why) { if (!MP.joined) return; if (VMENU.open) vmToggle(fa
 const srvFuller = (S, m, from) => { const o = S.get(m.room); return !o || o.from === from || performance.now() - o.at > 5000 || (m.n | 0) >= o.n; };
 function srvGot(m, from) {
   if (!STAFF.ok || typeof m.room !== 'string') return;
-  const code = typeof m.code === 'string' && /^\d{4,6}$/.test(m.code) ? m.code : null, idx = Math.max(1, m.idx | 0), room = code ? 'lobby-' + code : NET.LOBBY + '-' + idx;
+  const code = typeof m.code === 'string' && /^\d{4,6}$/.test(m.code) ? m.code : null, idx = Math.max(1, m.idx | 0), room = roomOf(roomAct(m.room), code, idx);
   if (!srvFuller(SRV.seen, { room, n: m.n }, from)) return; const at = performance.now(), ids = Array.isArray(m.ids) ? m.ids : [], ag = Array.isArray(m.ag) ? m.ag : [];
   const who = (Array.isArray(m.names) ? m.names : []).slice(0, 12).map((n, i) => ({ n: cleanName(n, ids[i]), id: typeof ids[i] === 'string' ? ids[i].slice(0, 12) : '', at: at - Math.max(0, +ag[i] || 0) * 1000 }));
   SRV.seen.set(room, { room, code, idx, priv: !!m.pv, n: THREE.MathUtils.clamp(m.n | 0, 1, 99), r: Math.max(0, m.r | 0), who, names: who.map(q => q.n).join(', '), from, at, cap: m.cap > 1 && m.cap <= 20 ? m.cap | 0 : 0, bn: !!m.bn, ...srvInfoGot(m) });
@@ -12437,7 +12548,7 @@ function srvList() {
   return [...L.values()].sort((a, b) => b.n - a.n || (a.room < b.room ? -1 : 1));
 }
 async function srvJoin(l) {
-  if (banBlocked()) return; vmToggle(false);
+  if (banBlocked()) return; if (roomAct(l.room) !== ACT) { actGo(roomAct(l.room), l.code ? { how: 'code', code: l.code, pub: !l.priv, any: !l.priv } : { how: 'idx', idx: l.idx || 1 }); return; } vmToggle(false);
   if (l.code) return mpSwitchLobby(l.code, !l.priv, true, !l.priv);
   mpLeave(); mindReset(); MP.code = null; MP.isPublic = true; MP.lobbyIndex = l.idx || 1; playMode = 'multi'; MP.creating = false; MP.anyRoom = true;
   if (!VOICE.asked) voiceStart();
@@ -12453,13 +12564,13 @@ async function mpJoinRandom() {
 }
 // Any public server with room (where most people are). All of them full? Then you get a new one, and the next players come to you.
 async function mpAnyServer(here = null) {
-  const now = performance.now(), was = room => now - (FULL.get(room) ?? -1e9) < 60000, all = [...DIR.seen.values()].filter(l => now - l.at < 9000 && l.n > 0 && !l.b);
+  const now = performance.now(), was = room => now - (FULL.get(room) ?? -1e9) < 60000, all = [...DIR.seen.values()].filter(l => now - l.at < 9000 && l.n > 0 && !l.b && roomAct(l.room) === ACT);
   const list = all.filter(l => l.n < NET.MAX_PLAYERS && l.room !== here && !was(l.room)).sort((a, b) => b.n - a.n);
   if (MP.joined) mindReset();   // left one lobby for another: a Neighbor who doesn't know you yet
   mpLeave(); playMode = 'multi'; MP.isPublic = true; MP.anyRoom = true; MP.creating = false; let fresh = false;
   if (list.length) { MP.code = list[0].code || null; MP.lobbyIndex = list[0].idx || 1; }
   else {   // the first number nobody is using
-    let i = 1; const used = new Set(all.map(l => l.room)); while (i < 999 && (used.has(NET.LOBBY + '-' + i) || was(NET.LOBBY + '-' + i) || NET.LOBBY + '-' + i === here)) i++;
+    let i = 1; const used = new Set(all.map(l => l.room)); const nr = i => roomOf(ACT, null, i); while (i < 999 && (used.has(nr(i)) || was(nr(i)) || nr(i) === here)) i++;
     MP.code = null; MP.lobbyIndex = i; fresh = all.some(l => l.room !== here) || FULL.size > 0;
   }
   const pick = MP.pick; await mpJoin(); if (fresh && MP.joined && MP.pick === pick) mpNotice(`All servers are full, so this is a new one: public server ${MP.lobbyIndex}.`);
@@ -12758,16 +12869,17 @@ const TAG_ICONS = {   // little pixel pictures: a crown for the owner, a shield 
   owner: ['1...1...1', '11.111.11', '111111111', '111111111', '111111111', '.........', '111111111'],
   coowner: ['1...1...1', '11.111.11', '111111111', '111111111', '111111111', '.........', '111111111'],
   mod: ['1111111', '1111111', '1111111', '1111111', '.11111.', '..111..', '...1...'] };
+const TAG_RED = '#ff3b30';   // content creators
 function mpNameTag(p) {   // the name floating over a player: pixel letters with a dark edge, nothing behind them
   const role = mpRole(p), key = role ? (role === 'owner' || role === 'coowner' ? role : 'mod') : ''; p.shown = mpShownName(p);
   const title = p.title || '', id = MOD.showIds && STAFF.ok && p.pid || '', badge = key || (title === 'Tester' && isTester(p.pid) ? 'tester' : ''), ranks = lbTitles(p.pid), top = title && key ? -14 : title || badge ? 42 : 100, up = (title && key ? 58 : 0) + (ranks.length && top < 100 ? 48 : 0); p.rankKey = ranks.map(t => t[0]).join();   // extra lines: a title over the staff icon, the player ID under the name (mod menu)
-  const c = document.createElement('canvas'), W = c.width = 800, H = c.height = 160 + up + (id ? 44 : 0), g = c.getContext('2d'), col = key === 'owner' || key === 'coowner' ? '#ffd23f' : key ? '#7cc8ff' : '#ffffff';
+  const c = document.createElement('canvas'), W = c.width = 800, H = c.height = 160 + up + (id ? 44 : 0), g = c.getContext('2d'), col = key === 'owner' || key === 'coowner' ? '#ffd23f' : key ? '#7cc8ff' : title === CREATOR ? TAG_RED : '#ffffff';
   const paint = (x, w, no) => { if (key !== 'owner') return no; const q = g.createLinearGradient(x - w / 2, 0, x + w / 2, 0); ['#ff5a5a', '#ffa63d', '#ffe94a', '#5ee06a', '#4cc9ff', '#7f8bff', '#ff6fe0'].forEach((k, i) => q.addColorStop(i / 6, k)); return q; };   // the owner: every colour of the rainbow, from left to right
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.strokeStyle = '#15171d';
   const put = (t, x, y, size, maxW) => { let z = size; g.font = `${z}px ${UI_FONT.pixel}`; while (z > 20 && g.measureText(t).width > maxW) { z -= 2; g.font = `${z}px ${UI_FONT.pixel}`; } g.lineWidth = z * 0.22; g.strokeText(t, x, y); g.fillText(t, x, y); };
   if (id) { g.fillStyle = '#c9d3dc'; put(id, W / 2, 182 + up, 30, W - 24); }
   g.translate(0, up); { const nm = p.shown.replace(/^(★ OWNER|★ CO-OWNER|MOD) · /, ''); g.font = `60px ${UI_FONT.pixel}`; g.fillStyle = paint(W / 2, Math.min(W - 24, g.measureText(nm).width), col); put(nm, W / 2, 114, 60, W - 24); }
-  if (title && badge !== 'tester') { const y = key ? -14 : 42; g.fillStyle = '#ffb347'; if (title === HNGVR) { const w = Math.min(W - 24, 620), q = g.createLinearGradient(W / 2 - w / 2, y - 22, W / 2 + w / 2, y + 22); ['#fff3b0', '#ffc933', '#ff8a3c', '#ff7ab8', '#c79bff', '#7fd4ff', '#8ef0a0', '#ffe24a', '#ffb52e', '#fff3b0'].forEach((k, i) => q.addColorStop(i / 9, k)); g.save(); g.shadowColor = '#ffcf3a'; g.shadowBlur = 16; g.fillStyle = q; put(title, W / 2, y, 46, W - 24); g.restore(); g.fillStyle = q; } put(title, W / 2, y, title === HNGVR ? 46 : 36, W - 24); }
+  if (title && badge !== 'tester') { const y = key ? -14 : 42; g.fillStyle = title === CREATOR ? TAG_RED : '#ffb347'; if (title === HNGVR) { const w = Math.min(W - 24, 620), q = g.createLinearGradient(W / 2 - w / 2, y - 22, W / 2 + w / 2, y + 22); ['#fff3b0', '#ffc933', '#ff8a3c', '#ff7ab8', '#c79bff', '#7fd4ff', '#8ef0a0', '#ffe24a', '#ffb52e', '#fff3b0'].forEach((k, i) => q.addColorStop(i / 9, k)); g.save(); g.shadowColor = '#ffcf3a'; g.shadowBlur = 16; g.fillStyle = q; put(title, W / 2, y, 46, W - 24); g.restore(); g.fillStyle = q; } put(title === CREATOR ? 'CONTENT CREATOR' : title, W / 2, y, title === HNGVR ? 46 : 36, W - 24); }
   if (badge) {
     const label = badge === 'tester' ? 'TESTER' : key === 'owner' ? 'OWNER' : key === 'coowner' ? 'CO-OWNER' : 'MOD', B = TAG_ICONS[badge], px = 5, iw = B[0].length * px; g.font = `30px ${UI_FONT.pixel}`;
     const tw = g.measureText(label).width, x0 = Math.round(W / 2 - (iw + 14 + tw) / 2), y0 = 20;
@@ -12807,7 +12919,7 @@ function mpUpdateHeldByPeers() {
 }
 // Another player's outfit (staff-only items only on IDs in ROLES).
 function mpPeerCosmetics(p) {
-  const w = cosParse(p.cs, !!p.staff);
+  const w = cosParse(p.cs, !!p.staff, p.pid);
   wearCosmetics(p.avatar.rig, w);
 }
 // Mouths move with each player's voice.
@@ -13428,7 +13540,7 @@ function bnUpdate(dt) {
 }
 // ---- the menu page ----
 const bnRooms = () => { const now = performance.now(), here = MP.joined ? mpRoomName() : null; return [...DIR.seen.values()].filter(l => l.b && l.code && l.n > 0 && now - l.at < 7000 && l.room !== here).sort((a, b) => (a.n >= NET.MAX_PLAYERS) - (b.n >= NET.MAX_PLAYERS) || b.n - a.n || (a.room < b.room ? -1 : 1)); };
-const bnBrowsing = () => VMENU.open && VMENU.page === 'bn' && !BN.on;
+const bnBrowsing = () => VMENU.open && (VMENU.page === 'bn' && !BN.on || VMENU.page === 'modes');
 const bnTime = ms => { const t = Math.ceil(Math.max(0, ms) / 1000); return `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`; };
 const bnSays = l => { const left = bnTime(l.b.l - (performance.now() - l.at)); return l.b.s === 'play' ? `Round ${l.b.no}, ${left} left` : l.b.s === 'break' ? `Next round in ${left}` : 'Waiting for players'; };
 // Its own kind of message ('bnl'), so a normal player's random lobby is never one of these, not even in an older version of the
@@ -13540,8 +13652,9 @@ async function boot(){
     if (TESTS) loadWorld();
   } catch(err) { reportError(err); }
 }
-for (const k of ['pagehide', 'freeze']) window.addEventListener(k, () => { try { if (MP.joined) awayLeave(Date.now()); } catch (_) {} }, true);
+for (const k of ['pagehide', 'freeze']) liveOn(window, k, () => { try { if (MP.joined) awayLeave(Date.now()); } catch (_) {} }, true);
 boot();
+}
 </script>
 </body>
 </html>

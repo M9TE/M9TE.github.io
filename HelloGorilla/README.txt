@@ -849,3 +849,222 @@ UPDATE 1.3.1, December 30 (newest: where it says something else above, this is r
   - Sounds, all CC0: party_band.ogg is put together for this game from real instruments (VSCO 2 Community Edition: tuba, trombone,
     horn; drum, claps and tambourine from a CC0 sound pack); crowd.ogg from OpenGameArt; fart1-3.ogg are real burps from Freesound
     (FSD50K), slowed down; slam.ogg and milk_splat.ogg from CC0 recordings.
+
+
+Update 1.4: Act 3 (Jan 1)
+=========================
+- Act 3: the whole house, puzzles, keys, fear zones, train and basement, alone or in multiplayer. Menu, Game modes, Act 3.
+- New red CONTENT CREATOR tag with the Finger Painter badge.
+- Credits for Act 3 and the badge:
+"The Gorilla Tag Finger Painter Badge" by KPMisParrot (CC BY 4.0)
+  https://sketchfab.com/3d-models/the-gorilla-tag-finger-painter-badge-1c713c8f49054756920dff532776e29e
+- Credits (CC BY 4.0, from Sketchfab):
+  "Gorilla Tag Main City Cosmetics" by KPMisParrot
+  https://sketchfab.com/3d-models/gorilla-tag-main-city-cosmetics-6e8299422d774787810aaf71422a12de
+  "Gorilla Tag Admin Badge and Stick" by vrmanABCDE
+  https://sketchfab.com/3d-models/gorilla-tag-admin-badge-and-stick-8d7fd49024e446c2b535985d4826d46e
+  "Hello Neighbor Car" by v4868684 (the car that speeds down the road)
+  https://sketchfab.com/3d-models/hello-neighbor-car-550212f90e464ad6a7cf6c5ad2d29ac8
+  "Peanut Butter" by KKarlie (the peanut butter jar; its lid has fewer points here)
+  https://sketchfab.com/3d-models/peanut-butter-c76c5972b4ff4517ab03539cfadef99c
+  "Hello Neighbor Flash Light" by Juandaneitor master (the flashlight in a blackout)
+  https://sketchfab.com/3d-models/hello-neighbor-flash-light-47bc650c98d34fe7bea5ca8aba63166f
+- Sounds of the flooded basement: the water, the valve, the fish's motor and its jaws are real recordings from
+  Meta's Oculus Audio Pack (CC BY 4.0), cut and looped; the splash is a free recording (CC0).
+
+
+Model credits (from Sketchfab; CC BY 4.0 unless it says something else)
+- "Gorilla Tag Ik Rig" by wiz
+  https://sketchfab.com/3d-models/gorilla-tag-ik-rig-aa8410e08a8a4686a93ff765e112656e
+- "Hello Neighbor Alpha 2-3 Door(with skeleton)" by ProBilly
+  https://sketchfab.com/3d-models/hello-neighbor-alpha-2-3-doorwith-skeleton-2e74f4a6234d4107a24b58eb09e6535e
+- "Hello Neighbor Car" by SurpriseSandwich
+  https://sketchfab.com/3d-models/hello-neighbor-car-7e652f00d10e48a89478d2ffe23ef881
+- "Hello Neighbor 2 Crowbar Remastered" by Viktor™
+  https://sketchfab.com/3d-models/hello-neighbor-2-crowbar-remastered-523a7ff785a84f6d971cae6a80be8709
+- "SM_ Fence Tall_ Whole" by kulanova56
+  https://sketchfab.com/3d-models/sm--fence-tall--whole-0ee4a1176d5749879dae1a05262796a9
+- "Hello Neighbor - Key Card" by Youthful strawbewwy
+  https://sketchfab.com/3d-models/hello-neighbor-key-card-e8f2086125cc4b0cb68b814b126cae2f
+- "Hello Neighbor Old Door Remake (Finished)" by Tastergames12
+  https://sketchfab.com/3d-models/hello-neighbor-old-door-remake-finished-11a00d8e1d6749d0a4fe0e30af798148
+- "Hello Neighbor PC" by morsita
+  https://sketchfab.com/3d-models/hello-neighbor-pc-613cecc7c70547a7af2ee1df6ade27aa
+- "Hello Neighbor Houses" by AdamNeverStopsGaming
+  https://sketchfab.com/3d-models/hello-neighbor-houses-2829dfa342294138b8eccc01a08b75d3
+- "city-hello-neighbor" by Youthful strawbewwy
+  https://sketchfab.com/3d-models/city-hello-neighbor-fcfe613a64f74b65a6c59f8bb7671b85
+- "Copper Lock" by Giygas3.0
+  https://sketchfab.com/3d-models/copper-lock-af56c202754c4037b2105f5a7e9aaf69
+- "Desert Eagle Gun" by attix84work
+  https://sketchfab.com/3d-models/desert-eagle-gun-1605b6c38826433fb3fe564e1d043199
+- "Fence" by GeorgeZemtsov
+  https://sketchfab.com/3d-models/fence-5a1f27da2e0d454490ed1375c34e92ad
+- "Hello Neighbor 2 Shelf" by Ramas
+  https://sketchfab.com/3d-models/hello-neighbor-2-shelf-d0324955d63a486f9d019ff17502893c
+- "Hello Neighbor 2 Window" by Naufal Zx
+  https://sketchfab.com/3d-models/hello-neighbor-2-window-d61f72de82e94794ad16c277cbc71ab3
+- "HELLO NEIGHBOR 1 ⋮ HN1 ⋮ ACT 3 NEIGHBOR HOUSE" by XXT123 or 小T屑唔
+  https://sketchfab.com/3d-models/hello-neighbor-1-hn1-act-3-neighbor-house-404ea05b66fa49a983b3585716f1d75f
+- "Hello Neighbor Alfombra" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-alfombra-c026790a8d884977b8d2f69651dcdd14
+- "Hello Neighbor alpha 1.5 Bookcase" by GeorgeZemtsov
+  https://sketchfab.com/3d-models/hello-neighbor-alpha-15-bookcase-22ee0ca14189486aae208cd3dee1f272
+- "hello neighbor - Armchair" by Youthful strawbewwy
+  https://sketchfab.com/3d-models/hello-neighbor-armchair-8526382277ac4a9bb34274c162099b9f
+- "Hello Neighbor Bath" by Smaol3000 (SKETCHFAB Standard)
+  https://sketchfab.com/3d-models/hello-neighbor-bath-40dadb780ceb4d16b27f867ce94c5140
+- "Hello Neighbor 2 Alpha 2 - Bathroom Sink" by helloguestglazer48
+  https://sketchfab.com/3d-models/hello-neighbor-2-alpha-2-bathroom-sink-109e2ea7e61545e99f51513bd0cb8539
+- "Hello Neighbor Bear" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-bear-b287d4df2dcb44a89703ef01809e73b2
+- "Hello Neighbor Bed" by helloguest897
+  https://sketchfab.com/3d-models/hello-neighbor-bed-5317d89521414ce6b6dbb1311a3decdb
+- "Key | Hello Neighbor" by сливер hn?
+  https://sketchfab.com/3d-models/key-hello-neighbor-32b76e6190b545ab9bae55a7aabab2eb
+- "Lock | Hello Neighbor" by sliver??
+  https://sketchfab.com/3d-models/lock-hello-neighbor-645763ad45574aa9970fa7d4c9e31da1
+- "Hello Neighbor Bowling Ball" by rydernewman16
+  https://sketchfab.com/3d-models/hello-neighbor-bowling-ball-a91f22c205de4589b982637df787aa90
+- "Hello Neighbor Renovated - Box" by Vicious
+  https://sketchfab.com/3d-models/hello-neighbor-renovated-box-2d740572835f432fac85d9d0a6478236
+- "Hello Neighbor Box Wood" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-box-wood-35274fdae841447188286d3c4c464d63
+- "Hello Neighbor Broom" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-broom-ef6e151655ad4d64bb55aeedbff17b63
+- "hello neighbor cake" by mmm
+  https://sketchfab.com/3d-models/hello-neighbor-cake-24a9b01631ee46b3a78aa4d5afcb962f
+- "Hello Neighbor Cake birthday" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-cake-birthday-36c8600917094ef6ac8d74af226f0836
+- "Car Key from hello neighbor" by mmm
+  https://sketchfab.com/3d-models/car-key-from-hello-neighbor-ee7ae8736f8549d1b6d6917dd0c2ae0b
+- "Hello Neighbor Carpet blue" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-carpet-blue-60effb495ca64db8b443d53c59e53cb2
+- "Hello Neighbor Chair" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-chair-c7bd2e0b18fd4fff87bfd8d8cdc0b2b0
+- "Hello Neighbor Chair" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-chair-c7bd2e0b18fd4fff87bfd8d8cdc0b2b0
+- "Hello Neighbor cupboard" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-cupboard-92f3c3b315c34a4aa752430eff9ef6f3
+- "Hello Neighbor drawer" by mmm
+  https://sketchfab.com/3d-models/hello-neighbor-drawer-577b19a379a34cae9dec29c9ca141606
+- "hello neighbor escalator" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-escalator-2fdef3f167464d54a17de77e230be435
+- "Hello Neighbor Family Photo" by Kriz Faerson
+  https://sketchfab.com/3d-models/hello-neighbor-family-photo-1084594945ed44e983bbb667dcca68cc
+- "Hello Neighbor Flash Light" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-flash-light-47bc650c98d34fe7bea5ca8aba63166f
+- "Hello Neighbor Gate Gabinet" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-gate-gabinet-11ac1b2931704c839264c2886586cfd8
+- "Key | Hello Neighbor" by сливер hn?
+  https://sketchfab.com/3d-models/key-hello-neighbor-32b76e6190b545ab9bae55a7aabab2eb
+- "Lock | Hello Neighbor" by sliver??
+  https://sketchfab.com/3d-models/lock-hello-neighbor-645763ad45574aa9970fa7d4c9e31da1
+- "Hello Neighbor Guitar" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-guitar-4a41166ca9b143868a694bb5a970ebb5
+- "Hello Neighbor Hanger_hook" by helloguest897
+  https://sketchfab.com/3d-models/hello-neighbor-hanger-hook-af56db5926794616b941241c1b9d27b4
+- "Hello Neighbor Houses" by AdamNeverStopsGaming
+  https://sketchfab.com/3d-models/hello-neighbor-houses-2829dfa342294138b8eccc01a08b75d3
+- "Juice | Goods_3 | Hello Neighbor" by sliver??
+  https://sketchfab.com/3d-models/juice-goods-3-hello-neighbor-2f0032b294124e5e938a03296110ad4a
+- "Hello Neighbor Player Key Lock" by VoltZps
+  https://sketchfab.com/3d-models/hello-neighbor-player-key-lock-2b6c6a20e1ce4ed1b1c2998ac6cf11ee
+- "hello neighbor keycard lock" by mazentourky2013
+  https://sketchfab.com/3d-models/hello-neighbor-keycard-lock-7947fe915f9f49dbac81107b8fd1f956
+- "hello neighbor ladder" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-ladder-3e1ceef0b671459bb0b0d7af1da161f5
+- "Lamp - Hello Neighbor" by Kriz Faerson
+  https://sketchfab.com/3d-models/lamp-hello-neighbor-486db05de2394350884b355bba3502b2
+- "Switcher_2 | Lever | Hello Neighbor" by sliver??
+  https://sketchfab.com/3d-models/switcher-2-lever-hello-neighbor-8f040ddc68ff4335befe5c1f6080ad48
+- "Hello Neighbor Light" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-light-fb487914881d49a59a7deae6feb5fa86
+- "hello neighbor locker" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-locker-ef17c2b5dd2e4b4680d3122a0651ae9a
+- "Locker (remodeled)" by Кіт Васько
+  https://sketchfab.com/3d-models/locker-remodeled-1ba900c7b9ea4867889c2adae35ace7a
+- "Hello Neighbor Lockpick" by Youthful strawbewwy
+  https://sketchfab.com/3d-models/hello-neighbor-lockpick-e3e12058aebf46419670bba49d28f4d1
+- "Hello Neighbor - Lost And Found Box" by Youthful strawbewwy
+  https://sketchfab.com/3d-models/hello-neighbor-lost-and-found-box-921be160273e47ec8e64add022b476f0
+- "Hello neighbor Magnet Gun" by mmm
+  https://sketchfab.com/3d-models/hello-neighbor-magnet-gun-1f6ab0d618df48ad9b23dac5ab857d7f
+- "Hello Neighbor - Mannequin" by Userman Filtery
+  https://sketchfab.com/3d-models/hello-neighbor-mannequin-07e18bb52832458485070e85c34b0820
+- "Hello Neighbor | ManTrap" by ErieGuestStudios
+  https://sketchfab.com/3d-models/hello-neighbor-mantrap-44f2de1de252414ab0c1fe2c31a3d897
+- "Hello Neighbor Missing Poster" by Kriz Faerson
+  https://sketchfab.com/3d-models/hello-neighbor-missing-poster-83bf076865dd434283a20e109f92fc15
+- "Hello Neighbor Mr. Peterson (HN RELEASE)" by Спасибо большое!
+  https://sketchfab.com/3d-models/hello-neighbor-mr-peterson-hn-release-367d8e7c1a8d43928967918b0c788389
+- "Nail | Hello Neighbor" by sliver??
+  https://sketchfab.com/3d-models/nail-hello-neighbor-d719faa0fe9d4bc7a3a04a3bfe75b893
+- "Hello Neighbor - Nicky's House (Alpha 2)" by Userman Siliterry
+  https://sketchfab.com/3d-models/hello-neighbor-nickys-house-alpha-2-aa7f61cf712043f4bda2c88be3a0e6ce
+- "Hello Neighbor Objects" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-objects-e11e0a75f1fb4e14872c2c345c067291
+- "Hello Neighbor OldArt Commode" by VoltZps
+  https://sketchfab.com/3d-models/hello-neighbor-oldart-commode-ade871dce49046528577c8acd04e71d1
+- "Hello Neighbor OldArt Cupboard" by VoltZps
+  https://sketchfab.com/3d-models/hello-neighbor-oldart-cupboard-d9978c73b2c6450ea1e251318d373836
+- "Picture Hello Neighbor" by Kriz Faerson
+  https://sketchfab.com/3d-models/picture-hello-neighbor-d25004eac8ee41c7a6565e60809e1996
+- "Picture Oval | Hello Neighbor" by sliver??
+  https://sketchfab.com/3d-models/picture-oval-hello-neighbor-c41bc28a704c44aeadce33079a88483c
+- "Picture Rectangle | Hello Neighbor" by sliver??
+  https://sketchfab.com/3d-models/picture-rectangle-hello-neighbor-71c3ff7c174746ffaa258ba8597acc34
+- "Plank" by Kolbaca
+  https://sketchfab.com/3d-models/plank-7f6bd7c6ff9141d4b8bb8771a7911913
+- "Hello Neighbor Post" by Smaol3000 (SKETCHFAB Standard)
+  https://sketchfab.com/3d-models/hello-neighbor-post-49a5acc08c2c4e7aac003d4adac7a71f
+- "Hello Neighbor Rack" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-rack-392bdaec3a2e484d9a249e8cacd63614
+- "Hello Neighbor Renovated - Bed" by Vicious
+  https://sketchfab.com/3d-models/hello-neighbor-renovated-bed-3f43159486f74cb6af560383096e3f64
+- "Hello Neighbor Car" by v4868684
+  https://sketchfab.com/3d-models/hello-neighbor-car-550212f90e464ad6a7cf6c5ad2d29ac8
+- "Hello Neighbor RR Key Lock" by VoltZps
+  https://sketchfab.com/3d-models/hello-neighbor-rr-key-lock-df051a2478ed4fe7b704b2211a108f8a
+- "HN1 - Fear School (Alpha 4, 2nd Proto)" by Userman Filtery
+  https://sketchfab.com/3d-models/hn1-fear-school-alpha-4-2nd-proto-8b7523d1786a4be0adf6f2837f7dcabd
+- "hello neighbor school clock" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-school-clock-d05d25f8d4ef4022b37a99e197d6ee06
+- "hello neighbor sheet sofa" by Smaol3000 (SKETCHFAB Standard)
+  https://sketchfab.com/3d-models/hello-neighbor-sheet-sofa-2c6297eee2284af1a55fc57543758d50
+- "Hello Neighbor - Shovel" by Youthful strawbewwy
+  https://sketchfab.com/3d-models/hello-neighbor-shovel-96e2d56b412a47308faa5b694f247298
+- "Hello Neighbor Sofa" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-sofa-cc2dd8f0d4f646f89c31297cfc7df817
+- "Hello Neighbor Table" by helloguest897
+  https://sketchfab.com/3d-models/hello-neighbor-table-82367297e91a4637b22b345fe020fbdb
+- "Hello Neighbor Table Tv Act 1" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-table-tv-act-1-6023cb4fe2b54f1690802e97d71b6bc6
+- "Hello Neighbor VR - Toilet" by helloguestglazer48
+  https://sketchfab.com/3d-models/hello-neighbor-vr-toilet-bb12c76f1be84fb69e38d19971c3e443
+- "Hello Neighbor Toy Truck video game news" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-toy-truck-video-game-news-dc3300c82c8b43498ba62e2699bc39d9
+- "Train" by weses
+  https://sketchfab.com/3d-models/train-9bb2eeb94ad142aba328a14892dfdced
+- "Hello Neighbor Trapdoor" by mmm
+  https://sketchfab.com/3d-models/hello-neighbor-trapdoor-99afad36e37d49059bd7f3189c42df26
+- "Hello Neighbor Tree" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-tree-7606e2825e5a424ebdfa1982c292db2a
+- "Hello Neighbor TV" by juandavidchibuque
+  https://sketchfab.com/3d-models/hello-neighbor-tv-9d3be02953db4e48b2474eff27f37132
+- "Hello Neighbor Vase Remake (OldArt)" by RunBobFun
+  https://sketchfab.com/3d-models/hello-neighbor-vase-remake-oldart-3a989ee258fc4cfbb947bd2181c132e4
+- "Hello Neighbor Wall Lamp" by Juandaneitor master
+  https://sketchfab.com/3d-models/hello-neighbor-wall-lamp-d90f2d16f07c43fc885321aea4dd1a69
+- "Key | Hello Neighbor" by сливер hn?
+  https://sketchfab.com/3d-models/key-hello-neighbor-32b76e6190b545ab9bae55a7aabab2eb
+- "Lock | Hello Neighbor" by sliver??
+  https://sketchfab.com/3d-models/lock-hello-neighbor-645763ad45574aa9970fa7d4c9e31da1
+- "кухня проба стиля Pre Alpha 2" by GeorgeZemtsov
+  https://sketchfab.com/3d-models/pre-alpha-2-ff0cb90355bf43c0a40dc6954e4617e5
+- "Nicky Roth car beta (No Boxes)" by PuppetShorts
+  https://sketchfab.com/3d-models/nicky-roth-car-beta-no-boxes-b8ae192232aa4feaa112b79bb5b3bf8d
+- "Peanut Butter" by KKarlie
+  https://sketchfab.com/3d-models/peanut-butter-c76c5972b4ff4517ab03539cfadef99c
+- "Project: Bear5 (Old texture's back)" by Fronic Fazgehog™
+  https://sketchfab.com/3d-models/project-bear5-old-textures-back-6c57a127b3854c8abfb51dc6053204f3
