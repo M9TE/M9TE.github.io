@@ -108,7 +108,7 @@ try { const m = /[#&]hgp=([\w.~-]{100,700})$/.exec(location.hash); if (m) { loca
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20270101052511, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20270101053732, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   need: null, home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -2446,8 +2446,8 @@ function a3SoundStep(dt) {
   }
   { const e = near(A3E.F, f => f.at); if (e) loop('a3motor', out && e[1] < 16 ? 0.5 : 0, e[0], 15); const t = near(S.tv); if (t) loop('a3static', out && t[1] < 7 ? 0.3 : 0, t[0], 6); }
   if (A3P.on) {
-    loop('a3rain', out && A3P.wet > 0 ? 0.7 : 0, A3P.shower, 13);
-    const cool = A3P.heat < S.heat - 1e-4 && A3P.wet > 0; S.heat = A3P.heat; if (cool) S.hot = elapsed + 0.25; loop('a3hiss', out && elapsed < (S.hot || 0) ? 0.6 : 0, A3P.shower, 10);
+    const W = A3P.showers.filter(Q => Q.wet > 0).sort((a, b) => a.at.distanceToSquared(NEAREST.c) - b.at.distanceToSquared(NEAREST.c))[0], Wp = (W || A3P.showers[0]).at; loop('a3rain', out && W ? 0.7 : 0, Wp, 13);
+    const cool = A3P.heat < S.heat - 1e-4 && !!W; S.heat = A3P.heat; if (cool) S.hot = elapsed + 0.25; loop('a3hiss', out && elapsed < (S.hot || 0) ? 0.6 : 0, Wp, 10);
   }
   if (A3M.cart) { const v = Math.abs(A3M.s - S.cart) / Math.max(dt, 1e-3); S.cart = A3M.s; S.v += ((v < 12 ? v : 0) - S.v) * Math.min(1, dt * 8); loop('a3cart', on && A3F.zone === 'market' && S.v > 0.08 ? Math.min(0.6, 0.15 + S.v * 0.12) : 0, _a3s.copy(A3M.cart.position).add(A3M.z.O), 14); }
 }
@@ -2587,7 +2587,7 @@ function a3RoundReset() {   // everything in the house back to the start (withou
   const E = A3WN, S = E.snap; if (!S) return; const quiet = MP.quiet; MP.quiet = true; A3P.mute = true;
   try {
     for (let h = 0; h < 2; h++) releaseThrowable(h, new THREE.Vector3()); for (const [t, h, v] of S.hid) { t.hidden = h; t.obj.visible = v; } for (const [t, u, h, v] of S.tools) { t.used = u; t.hidden = h; t.obj.visible = v; }
-    resetThrowables(); for (const [t, h, v] of S.hid) { t.hidden = h; t.obj.visible = v; } Object.assign(A3P, { heat: 1, wet: 0, melt: 0, melting: false, thawed: false, steam: 0, blue: false, card: false, open: false, down: false }); A3P.away.clear(); a3BarLook(); A3FR.ice.g.visible = true; a3IceLook(); A3.lock.set(false); for (const d of A3FR.L) d.to = 0; if (A3.blue) A3.blue.visible = S.blue;
+    resetThrowables(); for (const [t, h, v] of S.hid) { t.hidden = h; t.obj.visible = v; } Object.assign(A3P, { heat: 1, melt: 0, melting: false, thawed: false, blue: false, card: false, open: false, down: false }); for (const Q of A3P.showers) Q.wet = Q.steam = 0; A3P.away.clear(); a3BarLook(); A3FR.ice.g.visible = true; a3IceLook(); A3.lock.set(false); for (const d of A3FR.L) d.to = 0; if (A3.blue) A3.blue.visible = S.blue;
     for (const [p, q, r] of S.planks) { p.off = false; p.k = p.fly = 0; p.touch = -9; p.g.position.copy(q); p.g.rotation.copy(r); } for (const [k, v] of S.locks) { k.open = false; k.g.visible = v; }
     a3WorksReset(); resetGlass(); for (const L of A3W.levers) L.busy = 0; for (const [d, j, n, t, o] of S.doors) { d.jammed = j; d.a3need = n; d.target = t; d.open = o; } enemyDoorMemo.clear(); resetGlass(); for (const [t, h, v] of S.hid) if (t.tool) { t.used = false; t.hidden = h; t.obj.visible = v; }
     Object.assign(A3F, { done: false, shove: false, sneak: false, djump: false, escaped: false, left2: false, stun: 0, pushed: 0 }); A3D.half = false; for (const k in A3P.told) delete A3P.told[k]; lastSeenAt = -999; resetEnemyBrain(); if (MP.isHost()) a3NeighborMain();
@@ -3042,7 +3042,9 @@ function a3PlayBuild(models, collider) {
   // the shower over the bath
   const B = A3.placed0.find(o => o.nm === 'Bath'), t = B.o; t.updateMatrixWorld(true); const top = V(0, 0, 0), v = V(0, 0, 0); let best = null; { const bb = new THREE.Box3().setFromObject(t); t.traverse(o => { if (!o.isMesh) return; const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i += 2) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (v.y < bb.max.y - 0.35) continue; const k = v.z - v.y * 0.4; if (best == null || k > best) { best = k; top.copy(v); } } }); A3P.bath = bb; }
   A3P.shower = V(top.x, top.y - 0.02, top.z - 0.05); A3P.tub = B.y + 0.42;
-  { const n = 60, g = new THREE.BufferGeometry(), a = new Float32Array(n * 6); A3P.drops = Array.from({ length: n }, (_, i) => ({ a: i * 2.4, r: 0.02 + 0.08 * ((i * 37) % 17) / 17, t: i / n })); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const w = A3P.drip = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xf0fbff, transparent: true, opacity: 0.65 })); w.frustumCulled = false; A3P.water = madeWater(A3P.shower, A3P.tub); A3P.water.add(w); scene.add(A3P.water); }
+  // every bathtub has a working one (the model is the same: the same places, turned and sized like that tub)
+  A3P.showers = A3.placed0.filter(o => o.nm === 'Bath').map(o => { const k = o.o, s = k.scale.y; k.updateMatrixWorld(true); const put = p => k.localToWorld(t.worldToLocal(p.clone())), at = o === B ? A3P.shower : put(A3P.shower), tap = put(V(A3P.shower.x, A3P.shower.y, A3P.bath.min.z + 0.35)), tub = o.y + 0.42 * s, n = 60, g = new THREE.BufferGeometry(), a = new Float32Array(n * 6);
+    const drops = Array.from({ length: n }, (_, i) => ({ a: i * 2.4, r: 0.02 + 0.08 * ((i * 37) % 17) / 17, t: i / n })); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); const w = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xf0fbff, transparent: true, opacity: 0.65 })); w.frustumCulled = false; const water = madeWater(at, tub); water.add(w); scene.add(water); return { at, tap, tub, box: new THREE.Box3().setFromObject(k), wet: 0, tapAt: -9, steam: 0, drops, drip: w, water }; });
   // the stove: one of its rings is on
   const S = A3.placed0.find(o => o.nm === 'Stove'); { const so = S.o; so.updateMatrixWorld(true); const sx = S.x + 0.37, sz = S.z - 0.187; rc.set(V(sx, S.y + 1.5, sz), V(0, -1, 0)); rc.near = 0; rc.far = 3; const k = rc.intersectObject(so, true)[0]; A3P.stove = V(sx, (k ? k.point.y : S.y + 0.95), sz); }
   A3P.fire = madeFire(); A3P.fire.position.copy(A3P.stove); A3P.fire.position.y += 0.012; scene.add(A3P.fire);
@@ -3073,11 +3075,13 @@ function a3BlueIn(t) { const q = t.obj.position; return t === PZ.tools.a3blue &&
 function a3NoGrab(t) { if (a3QuestShut(t)) return true; if (a3FridgeShut(t)) return true; if (a3RedShut(t)) { a3Tell('redgate', 'The gate is closed.', 2.5); return true; } if (a3BlueIn(t)) { a3Tell('bluefar', 'Only the magnet gun gets it.', 2.5); return true; } if (t === PZ.tools.a3card && a3Frozen()) { a3Tell('icy', 'It is frozen.', 2.5); return true; } if (A3K.on && (t === PZ.tools.a3green && t.obj.position.distanceTo(A3K.at) < 0.4 || t.a3mag && t.obj.position.distanceTo(t.home) < 0.1)) { a3Tell('stuck', 'The magnet is too strong.', 2.5); return true; } if (t === PZ.tools.a3bar && A3P.heat > 0.05) { a3Tell('hot', 'Too hot to hold.', 2.5); return true; } return false; }
 const a3Metal = t => /^(a3bar|a3blue|a3green|a3white|a3red)$/.test(t.tool || '');   // what the magnet pulls
 function a3Free(t, at) { t.hidden = false; t.obj.visible = true; t.held = -1; t.obj.position.copy(at); t.obj.quaternion.identity(); t.resting = false; t.v.set(0, 0, 0); t.w.set(0, 0, 0); }
+// The running shower this point is under (or none).
+const a3Under = (p, r) => A3P.showers?.find(Q => Q.wet > 0 && Math.hypot(p.x - Q.at.x, p.z - Q.at.z) < r && p.y < Q.at.y + 0.35 && p.y > Q.box.min.y);
 // Trigger near a door of the fridge or the shower. True: it was for one of them.
 function a3PlayPress(i) {
   if (!A3P.on) return false; const h = keyHandPos(i, _a3p);
   if (a3FridgePress(i, h)) return true;
-  if (Math.hypot(h.x - A3P.shower.x, h.z - (A3P.bath.min.z + 0.35)) < 1.1 && h.y > A3P.bath.min.y - 0.1 && h.y < A3P.bath.max.y + 0.5) { if (elapsed > (A3P.tapAt ?? -9) + 0.5) { A3P.tapAt = elapsed; A3P.wet = A3P.wet > 0 ? 0 : 40; } return true; }
+  for (const Q of A3P.showers) if ((Math.hypot(h.x - Q.tap.x, h.z - Q.tap.z) < 1.1 || h.x > Q.box.min.x - 0.4 && h.x < Q.box.max.x + 0.4 && h.z > Q.box.min.z - 0.4 && h.z < Q.box.max.z + 0.4) && h.y > Q.box.min.y - 0.1 && h.y < Q.box.max.y + 0.5) { if (elapsed > Q.tapAt + 0.5) { Q.tapAt = elapsed; Q.wet = Q.wet > 0 ? 0 : 40; } return true; }
   return false;
 }
 // The card on the scanner: it turns green, whatever still hangs on the door. The door itself opens as soon as the planks are off too.
@@ -3089,11 +3093,11 @@ function a3PlayStep(dt) {
   if (gameStarted) { updateMagnet(dt); const mg = T.magnet; for (const t of throwables) if (t.stuck >= 0) { if (mg.held !== t.stuck) { magnetTrigger(t.stuck, false); continue; } magnetMuzzle(mg, t.obj.position); t.obj.position.y -= t.h / 2; t.resting = false; t.v.set(0, 0, 0); } }
   const mid = (t, out) => { out.copy(t.obj.position); out.y += t.h / 2; return out; };
   // the shower and the hot crowbar
-  if (A3P.wet > 0) A3P.wet -= dt; const w = A3P.water; w.visible = A3P.wet > 0 && NEAREST.c.distanceToSquared(A3P.shower) < 200;
-  if (w.visible) { const a = A3P.drip.geometry.attributes.position, S = A3P.shower, H = S.y - A3P.tub; A3P.drops.forEach((d, i) => { d.t = (d.t + dt * 2.1) % 1; const y = S.y - H * d.t * d.t, k = 1 + d.t * 0.9, x = S.x + Math.cos(d.a) * d.r * k, z = S.z + Math.sin(d.a) * d.r * k; a.setXYZ(i * 2, x, y, z); a.setXYZ(i * 2 + 1, x, Math.min(S.y, y + 0.07), z); }); a.needsUpdate = true; const U = w.userData; U.sheets.forEach((m, i) => { m.material.map.offset.y = (m.material.map.offset.y + dt * (1.5 + i * 0.5)) % 1; }); U.rings.forEach((m, i) => { const k = (now * 1.6 + i / 3) % 1; m.scale.setScalar(0.05 + k * 0.17); m.material.opacity = 0.55 * (1 - k); });
-    A3P.steam = Math.max(0, (A3P.steam || 0) - dt * 0.6); U.steam.forEach((m, i) => { const k = (now * 0.55 + m.userData.t) % 1; m.material.opacity = A3P.steam * 0.7 * Math.sin(k * 3.1416); m.visible = m.material.opacity > 0.01; m.position.set(S.x + Math.sin(i * 2.4 + k * 2) * 0.16, S.y - 0.95 + k * 1.3, S.z + Math.cos(i * 1.7 + k * 2) * 0.16); m.scale.setScalar(0.3 + k * 0.5); }); }
+  for (const Q of A3P.showers) { if (Q.wet > 0) Q.wet -= dt; const w = Q.water; w.visible = Q.wet > 0 && NEAREST.c.distanceToSquared(Q.at) < 200;
+  if (w.visible) { const a = Q.drip.geometry.attributes.position, S = Q.at, H = S.y - Q.tub; Q.drops.forEach((d, i) => { d.t = (d.t + dt * 2.1) % 1; const y = S.y - H * d.t * d.t, k = 1 + d.t * 0.9, x = S.x + Math.cos(d.a) * d.r * k, z = S.z + Math.sin(d.a) * d.r * k; a.setXYZ(i * 2, x, y, z); a.setXYZ(i * 2 + 1, x, Math.min(S.y, y + 0.07), z); }); a.needsUpdate = true; const U = w.userData; U.sheets.forEach((m, i) => { m.material.map.offset.y = (m.material.map.offset.y + dt * (1.5 + i * 0.5)) % 1; }); U.rings.forEach((m, i) => { const k = (now * 1.6 + i / 3) % 1; m.scale.setScalar(0.05 + k * 0.17); m.material.opacity = 0.55 * (1 - k); });
+    Q.steam = Math.max(0, (Q.steam || 0) - dt * 0.6); U.steam.forEach((m, i) => { const k = (now * 0.55 + m.userData.t) % 1; m.material.opacity = Q.steam * 0.7 * Math.sin(k * 3.1416); m.visible = m.material.opacity > 0.01; m.position.set(S.x + Math.sin(i * 2.4 + k * 2) * 0.16, S.y - 0.95 + k * 1.3, S.z + Math.cos(i * 1.7 + k * 2) * 0.16); m.scale.setScalar(0.3 + k * 0.5); }); } }
   if (A3P.fire) { const f = A3P.fire.userData; f.rings.forEach((m, i) => { const q = Math.sin(now * (17 + i * 6)) * 0.08 + Math.sin(now * (29 - i * 5) + 1) * 0.07; m.scale.set(1 + q * 0.25, 1 + q, 1 + q * 0.25); m.rotation.y = Math.sin(now * 3 + i) * 0.05; }); f.hot.material.opacity = 0.55 + Math.sin(now * 13) * 0.06; }
-  const bar = T.a3bar; if (A3P.heat > 0) { mid(bar, _a3q); if (A3P.wet > 0 && Math.hypot(_a3q.x - A3P.shower.x, _a3q.z - A3P.shower.z) < 0.5 && _a3q.y < A3P.shower.y + 0.25 && _a3q.y > A3P.bath.min.y) { A3P.heat = Math.max(0, A3P.heat - dt / 3); A3P.steam = 1; a3BarLook(); if (!A3P.heat) a3Tell('cool', 'The crowbar is cold.', 1); } }
+  const bar = T.a3bar; if (A3P.heat > 0) { mid(bar, _a3q); const Q = a3Under(_a3q, 0.6); if (Q) { A3P.heat = Math.max(0, A3P.heat - dt / 3); Q.steam = 1; a3BarLook(); if (!A3P.heat) a3Tell('cool', 'The crowbar is cold.', 1); } }
   // the blue lock
   const bl = A3.blueLock, bk = !A3P.blue && bl && [T.a3blue, T.a3pick].find(q => q && !q.used && q.held >= 0 && mid(q, _a3q).distanceTo(bl.at) < 0.45); if (bk) { A3P.blue = true; if (bk === T.a3pick) A3SP.pick = 'blue'; bk.used = true; bk.held = -1; bk.obj.visible = false; bl.leaf.jammed = false; A3.blue.visible = false; Sfx.play('a3unlock', bl.at, 6); setDoorGroup(bl.leaf.group, true); a3Tell('blue', 'The blue door is unlocked.', 1); }
   // the basement door
@@ -4101,7 +4105,7 @@ const A3NET = { last: null, train: 0, put: 0, host: null, tr: null };
 const a3Now = () => performance.now();
 function a3NetState() {
   if (!A3P.on) return null; let lv = '', pl = ''; for (const L of A3W.levers) lv += L.on ? 1 : 0; for (const p of A3.planks) pl += p.off ? 1 : 0; const K = A3W.locks || {}, w = PZ.tools.a3white;
-  return { lv, pl, mg: A3K.on ? 1 : 0, pc: A3Q.done ? 1 : 0, gn: A3Q.off ? 1 : 0, hh: A3Q.hatch ? 1 : 0, bl: A3P.blue ? 1 : 0, cd: A3P.card ? 1 : 0, ht: Math.ceil(A3P.heat * 10), ml: Math.floor(Math.min(1, A3P.melt) * 10), wt: A3P.wet > 0 ? 1 : 0, lg: K.green?.open ? 1 : 0, lw: K.white?.open ? 1 : 0, lr: K.red?.open ? 1 : 0, ly: K.yellow?.open ? 1 : 0, lp: A3SP.pick, rb: A3R.broken ? 1 : 0, jm: A3CG.item ? throwables.indexOf(A3CG.item) + 1 : 0, bs: a3BaseBits(), qs: a3QuestBits(), tm: A3T.n, ic: Math.ceil(A3X.ice * 4), gm: (A3X.mill < 0.5 ? '1' : '0') + (A3X.bush > 0.5 ? '1' : '0'), wk: w && !w.hidden ? 1 : 0, fd: A3FR.L.map(d => Math.round(d.to * 5)).join() };
+  return { lv, pl, mg: A3K.on ? 1 : 0, pc: A3Q.done ? 1 : 0, gn: A3Q.off ? 1 : 0, hh: A3Q.hatch ? 1 : 0, bl: A3P.blue ? 1 : 0, cd: A3P.card ? 1 : 0, ht: Math.ceil(A3P.heat * 10), ml: Math.floor(Math.min(1, A3P.melt) * 10), wt: A3P.showers.map(Q => Q.wet > 0 ? 1 : 0).join(''), lg: K.green?.open ? 1 : 0, lw: K.white?.open ? 1 : 0, lr: K.red?.open ? 1 : 0, ly: K.yellow?.open ? 1 : 0, lp: A3SP.pick, rb: A3R.broken ? 1 : 0, jm: A3CG.item ? throwables.indexOf(A3CG.item) + 1 : 0, bs: a3BaseBits(), qs: a3QuestBits(), tm: A3T.n, ic: Math.ceil(A3X.ice * 4), gm: (A3X.mill < 0.5 ? '1' : '0') + (A3X.bush > 0.5 ? '1' : '0'), wk: w && !w.hidden ? 1 : 0, fd: A3FR.L.map(d => Math.round(d.to * 5)).join() };
 }
 function a3NetFlush() {   // whatever changed here since the last look: tell the others
   const s = a3NetState(); if (!s) return; const o = A3NET.last; A3NET.last = s; if (!o) return; const m = {}; let any = false; for (const k in s) if (s[k] !== o[k]) { m[k] = k === 'lv' ? [...s.lv].map((c, i) => c === o.lv[i] ? '-' : c).join('') : s[k]; any = true; }   // (of the switches only the ones you moved: two players can hit something at the same time)
@@ -4117,7 +4121,7 @@ function a3NetGot2(m) {
   if (m.pc && !A3Q.done) a3PicSolve(all); if (m.gn && !A3Q.off) a3GenOff(all); if (m.hh != null && !(all && !m.hh)) a3HatchSet(!!m.hh, all); if (m.mg === 0 && A3K.on) { a3MagOff(all); for (const t of throwables) { const o = t.obj.position; if (!t.hidden && t.held < 0 && Math.abs(o.x - A3Q_H.x) < 0.8 && Math.abs(o.z - A3Q_H.z) < 0.9 && Math.abs(o.y - A3Q_H.y) < 1.2) { t.peer = false; a3Swallow(t); } } }
   if (typeof m.fd === 'string') m.fd.split(',').slice(0, 2).forEach((v, i) => { const d = A3FR.L[i], to = THREE.MathUtils.clamp(+v / 5, 0, A3FR.max); if (!d || !Number.isFinite(to) || all && to <= d.to || A3FR.hold >= 0 && A3FR.door === d) return; d.to = to; });
   if (Number.isFinite(m.ht) && m.ht / 10 < A3P.heat - 0.05) { A3P.heat = Math.max(0, m.ht / 10); a3BarLook(); if (!A3P.heat) a3Tell('cool', 'The crowbar is cold.', 1); }
-  if (m.wt != null && !all && !!m.wt !== A3P.wet > 0) A3P.wet = m.wt ? 40 : 0;
+  if (typeof m.wt === 'string' && !all) A3P.showers.forEach((Q, i) => { const on = m.wt[i] === '1'; if (m.wt[i] == null || on === Q.wet > 0 || !on && elapsed < Q.tapAt + 2) return; Q.wet = on ? 40 : 0; });   // (somebody's old 'off' doesn't shut the one you just turned on)
   if (Number.isFinite(m.ml) && m.ml / 10 > A3P.melt) { if (all) { A3P.melt = Math.min(1, m.ml / 10); a3IceLook(); } if (m.ml >= 10) a3IceGone(); else A3P.melting = true; }
   if (m.lp) a3PickGot(m.lp);
   if (m.bl && !A3P.blue && A3.blueLock) { A3P.blue = true; const k = T.a3blue, l = A3.blueLock; if (A3SP.pick !== 'blue') { k.used = true; k.held = -1; k.peer = false; k.obj.visible = false; } l.leaf.jammed = false; A3.blue.visible = false; Sfx.play('a3unlock', l.at, 6); setDoorGroup(l.leaf.group, true, true); a3Tell('blue', 'The blue door is unlocked.', 1); }
@@ -4392,7 +4396,7 @@ function a3QuestStep(dt) {
 // The kettle: water from the tap, the shower or the flooded room, hot on the stove, and then over the ice (or the seed).
 function a3QuestKettle(dt, T, me) {
   const X = A3X, K = X.kettle, t = T.a3kettle, p = _qx[4].copy(t.obj.position), q = _qx[5]; p.y += t.h / 2; X.sinks ||= A3.spots.filter(o => /sink|^Bath$/.test(o.nm)).map(o => new THREE.Vector3(o.x, o.y + 0.95, o.z));
-  if (K.w < 1 && (t.held >= 0 && X.sinks.some(s => s.distanceTo(p) < 0.62) || A3P.wet > 0 && Math.hypot(p.x - A3P.shower.x, p.z - A3P.shower.z) < 0.5 || !X.water && p.y < 41.75 && p.y > 40.9 && p.x > -4.7 && p.x < 8.7 && p.z > -39.9 && p.z < -30.3)) { if (!K.f) Sfx.play('a3splash', p, 6, 0.5); K.f = 1; K.w = Math.min(1, K.w + dt / 1.2); if (K.w >= 1) { K.f = 0; a3KettleSay(); if (t.held < 2 && t.held >= 0) a3Tell('kfull', 'The kettle is full of water.', 1); } }
+  if (K.w < 1 && (t.held >= 0 && X.sinks.some(s => s.distanceTo(p) < 0.62) || a3Under(p, 0.5) || !X.water && p.y < 41.75 && p.y > 40.9 && p.x > -4.7 && p.x < 8.7 && p.z > -39.9 && p.z < -30.3)) { if (!K.f) Sfx.play('a3splash', p, 6, 0.5); K.f = 1; K.w = Math.min(1, K.w + dt / 1.2); if (K.w >= 1) { K.f = 0; a3KettleSay(); if (t.held < 2 && t.held >= 0) a3Tell('kfull', 'The kettle is full of water.', 1); } }
   if (K.w > 0.3 && q.copy(A3P.stove).sub(p).length() < 0.42) { const was = K.h; K.h = Math.min(1, K.h + dt / 7); if (was < 1 && K.h >= 1) { Sfx.play('a3hiss', p, 8, 0.6); a3Tell('khot', 'The water is hot.', 1); a3KettleSay(); } } else K.h = Math.max(0, K.h - dt / 120);
   q.set(0, 1, 0).applyQuaternion(t.obj.quaternion); const pour = K.w > 0 && t.held >= 0 && (q.y < 0.3 || X.tip > 0); X.tip = Math.max(0, (X.tip || 0) - dt); X.pour.visible = pour;
   if (pour) { K.w = Math.max(0, K.w - dt / 1.4); X.pour.position.copy(p); X.pour.updateMatrixWorld(true); if (!K.s) { K.s = 1; Sfx.play('a3splash', p, 7, 0.4); } const F = A3FR; if (F.g && a3Frozen() && F.L[0].cur > 0.3) { const l = F.g.worldToLocal(q.copy(p)); if (Math.abs(l.x) < 0.75 && l.z > -1.2 && l.z < 0.4 && l.y > 0.9 && l.y < 2.4) { if (K.h > 0.45) { a3IceMelt(); K.w = 0; Sfx.play('a3hiss', p, 9); a3Tell('kice', 'The ice melts.', 1); } else a3Tell('kcold', 'The water is too cold.', 4); } } if (X.planted === 1 && Math.hypot(p.x - X.soil.x, p.z - X.soil.z) < 1.3 && Math.abs(p.y - X.soil.y) < 2.6) a3QuestGrow(false); if (!K.w) { K.h = 0; a3KettleSay(); } } else K.s = 0;
@@ -13893,6 +13897,10 @@ async function socJoinFriend(pid) {
    nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'up-142', date: 'Jan 1', title: 'Act 3: showers', lines: [
+    'The shower in the upstairs bathroom works now too: put your free hand on the tub and press the trigger.',
+    'Both showers cool the hot crowbar.',
+  ] },
   { id: 'up-141', date: 'Jan 1', title: 'Act 3: windows', lines: [
     'Broken windows are open now: throw something through the glass, then climb in or out.',
     'Careful: the Neighbor can use them too.',
