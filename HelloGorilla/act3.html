@@ -108,7 +108,7 @@ try { const m = /[#&]hgp=([\w.~-]{100,700})$/.exec(location.hash); if (m) { loca
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20270101064138, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20270101225313, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   need: null, home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -1617,7 +1617,7 @@ function a3MarketTiles(T, { g, fill, brush, poly, line, oval, R }) {
     line(26, 140, 46, 120, 0.1, C); g.lineWidth = 8; g.strokeStyle = '#8affb8'; g.beginPath(); g.moveTo(98, 150); g.lineTo(106, 162); g.lineTo(122, 138); g.stroke(); g.strokeStyle = '#ff7a5a'; g.beginPath(); g.moveTo(218, 128); g.lineTo(236, 150); g.moveTo(236, 128); g.lineTo(218, 150); g.stroke(); });
   T('marketFront', 512, 160, (w, h) => { fill('#5a1210', w, h); brush(w, h, ['#3a0a09', '#7d1f1a'], 80, 0.25); for (const y of [0.16, 0.5, 0.84]) poly([[-4, h * y - 13], [w + 4, h * y - 11], [w + 4, h * y + 12], [-4, h * y + 14]], '#dcae2a'); oval(w * 0.5, h * 0.5, 62, 62, '#f1e9cf'); oval(w * 0.5 - 13, h * 0.54, 25, 29, '#b8231c'); oval(w * 0.5 + 13, h * 0.54, 25, 29, '#cf2f26'); line(w * 0.5, h * 0.36, w * 0.5 + 8, h * 0.2, 6, '#4a2b17'); oval(w * 0.5 + 22, h * 0.24, 15, 7, '#3f7a34', -0.4); });
   T('marketTop', 512, 112, (w, h) => { fill('#5a1210', w, h); brush(w, h, ['#3a0a09', '#7d1f1a'], 60, 0.25); for (const y of [0.1, 0.9]) poly([[-4, h * y - 7], [w + 4, h * y - 6], [w + 4, h * y + 7], [-4, h * y + 7]], '#dcae2a'); for (let i = 0; i < 6; i++) { const x = w * (0.1 + i * 0.16); oval(x, h / 2, 30, 24, '#f1e9cf'); [() => oval(x, h / 2, 15, 16, '#c02a22'), () => oval(x, h / 2, 22, 8, '#e9c52a', -0.5), () => oval(x, h / 2, 18, 12, '#3f8a3a', 0.4), () => oval(x, h / 2, 17, 15, '#e08a2a'), () => { oval(x - 7, h / 2 + 4, 9, 9, '#7a2f8a'); oval(x + 7, h / 2 + 4, 9, 9, '#7a2f8a'); oval(x, h / 2 - 7, 9, 9, '#8f3fa0'); }, () => oval(x, h / 2, 14, 19, '#d8b45a')][i](); } });
-  T('eyes', 128, 64, (w, h) => { fill('#050403', w, h); for (const x of [34, 94]) { const q = g.createRadialGradient(x, 32, 4, x, 32, 27); q.addColorStop(0, '#fff6b8'); q.addColorStop(0.55, '#e8c22a'); q.addColorStop(1, '#5a3a08'); g.fillStyle = q; g.beginPath(); g.ellipse(x, 32, 25, 22, 0, 0, 7); g.fill(); oval(x, 33, 7, 13, '#0a0604'); } });
+  T('eyes', 128, 64, (w, h) => { fill('#000000', w, h); for (const x of [34, 94]) { const q = g.createRadialGradient(x, 32, 15, x, 32, 30); q.addColorStop(0, 'rgba(255,255,255,0.45)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.beginPath(); g.arc(x, 32, 30, 0, 7); g.fill(); oval(x, 32, 17, 17, '#ffffff'); } });   // pure white and round, like in the real game
   T('arrowGreen', 96, 96, (w, h) => { fill('#0b3a1c', w, h); poly([[48, 8], [86, 50], [62, 50], [62, 88], [34, 88], [34, 50], [10, 50]], '#7dff9a'); });
 }
 // The things you can buy. Each stands on y = 0.
@@ -1814,7 +1814,7 @@ function a3DarkKit(Z, W, L, k, pile) {
   return { board, can, pack, books, thing };
 }
 function a3DarkEyes(D, g, L) {   // the eyes in the dark
-  const U = RK.tiles.get('eyes'); for (const [x, y, z, s] of L) { const q = new THREE.PlaneGeometry(1.1 * s, 0.55 * s), uv = q.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, U[0] + (U[2] - U[0]) * uv.getX(i), U[3] + (U[1] - U[3]) * uv.getY(i)); const m = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ map: rkMats().glow.map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.position.set(x, y, z); m.userData.noCast = true; m.userData.live = true; g.add(m); D.eyes.push({ m, t: 2 + D.eyes.length * 0.7, s: x * 7 + z }); }
+  const U = RK.tiles.get('eyes'); for (const [x, y, z, s] of L) { const q = new THREE.PlaneGeometry(1.1 * s, 0.55 * s), uv = q.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, U[0] + (U[2] - U[0]) * uv.getX(i), U[3] + (U[1] - U[3]) * uv.getY(i)); const m = new THREE.Mesh(q, new THREE.MeshBasicMaterial({ map: rkMats().glow.map, color: new THREE.Color(1.7, 1.7, 1.7), toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.position.set(x, y, z); m.userData.noCast = true; m.userData.live = true; g.add(m); D.eyes.push({ m, t: 2 + D.eyes.length * 0.7, s: x * 7 + z }); }
 }
 function a3DarkBuild(models) {
   const V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI, W = 11, H = 34, L = 22, no = [0, -99, -90, 0], LM = [[-0.5, 27.6, -11], [-8.2, 12.4, -10.5, 0.55], [-1.5, 18.2, -18.6, 0.6], [8.4, 21.2, -11, 0.6], [0.5, 25, -2.6, 0.6], no, no, no, no];
@@ -1848,7 +1848,7 @@ function a3DarkBuild(models) {
   { const DR = '#8a4a20'; k.box(DR, 7.4, 11.2, 0.3, 0, 5.6, -0.16, { crook: 0.05, r: 0.05 }); for (const [x, y, w, h] of [[-1.8, 8.4, 2.4, 4.0], [1.8, 8.4, 2.4, 4.0], [-1.8, 3.2, 2.4, 4.4], [1.8, 3.2, 2.4, 4.4]]) { k.box('#743a17', w, h, 0.2, x, y, -0.3, { crook: 0.03, r: 0.05 }); k.box('#96562a', w - 0.6, h - 0.6, 0.2, x, y, -0.38, { crook: 0.03, r: 0.05 }); } for (const s of [-1, 1]) k.box('#5c3016', 0.7, 12, 0.5, s * 4.05, 6, -0.2, { crook: 0.03 }); k.box('#5c3016', 8.8, 0.7, 0.5, 0, 11.6, -0.2, { crook: 0.03 }); k.ball('#d9a63a', 0.55, 3.0, 5.6, -0.95, { n: 18, m: 14, k: 'shine' }); k.cyl('#b98a2a', 0.2, 0.2, 0.6, 3.0, 5.6, -0.5, { n: 12, rx: HALFPI, k: 'shine' }); }
   // green arrows show the way
   for (const [x, y, z, ry, rz] of [[-W + 0.06, 5.0, -6.4, HALFPI, 0], [-W + 0.06, 7.0, -15.9, HALFPI, 0], [5.0, 9.6, -L + 0.06, 0, 0], [W - 0.06, 13.4, -8.3, -HALFPI, 0], [-9.4, 15.4, -0.06, PI, -HALFPI], [4.1, 22.6, -L + 0.06, 0, 0], [W - 0.06, 24.4, -11, -HALFPI, HALFPI]]) k.at(x, y, z, ry, () => k.pic('arrowGreen', 1.15, 1.15, 0, 0, 0, { rz, glow: true }));
-  a3DarkEyes(A3D, g, [[-10.4, 1.4, -14.5, 1.3], [-10.3, 1.9, -9, 1.0], [10.2, 6.8, -10, 1.3], [9.6, 5.6, -17, 1.0], [-3.5, 3.6, -21.4, 1.4], [3.8, 2.6, -21.3, 1.0], [-10.2, 10.0, -20.6, 1.4], [6.4, 15.6, -21.2, 1.2], [10.3, 17.6, -15, 1.4], [10.2, 19.2, -7.5, 1.0], [-6, 16.6, -0.8, 1.2], [-9.8, 24.8, -20.4, 1.6], [5, 28, -1.2, 1.7], [-9.6, 29, -5, 1.8]]);
+  a3DarkEyes(A3D, g, [[-3.5, 3.6, -21.4, 1.4], [10.2, 6.8, -10, 1.3], [10.3, 17.6, -15, 1.4], [-9.8, 24.8, -20.4, 1.6]]);
   { const s = skin(k.done(true)); g.add(s); pile.updateMatrixWorld(true); g.add(skin(mergeStatic(pile), { bump: 0.05 })); }
   g.updateMatrixWorld(true); Z.solid.updateMatrixWorld(true); a3ZoneShadow(Z); g.traverse(o => { if (!o.userData.live) o.matrixAutoUpdate = false; });
   Z.reset = () => { A3D.best = 0; A3D.won = 0; if (A3D.lit) A3D.lit.visible = true; if (A3D.glow) A3D.glow.visible = true; Z.U.uAmb.value.copy(A3D.amb); }; A3D.amb = Z.U.uAmb.value.clone(); Z.step = dt => a3DarkStep(dt, A3D); Z.press = i => { if (A3F.then) return true; const h = keyHandPos(i, _mk1).sub(Z.O); if (h.z > -1.7 && Math.abs(h.x) < 4 && h.y < 4) { a3ZoneLeave(false); return true; } if (h.distanceTo(A3D.bulb) < 2.2) a3DarkWin(A3D); return true; };
@@ -1947,7 +1947,7 @@ function a3Dark2Build() {
   { const s = new THREE.Shape(); s.moveTo(-1.7, 0); s.lineTo(-1.7, 1.7); s.absarc(0, 1.7, 1.7, PI, 0, true); s.lineTo(1.7, 0); k.geo(new THREE.ShapeGeometry(s, 14), 'paint', '#050406', 0, 0, -0.03, { ry: PI }); k.ring('#5c3016', 1.8, 0.22, 0, 1.7, -0.1, { arc: PI, n: 18, k: 'wood' }); for (const a of [-1, 1]) k.box('#5c3016', 0.42, 1.8, 0.4, a * 1.8, 0.88, -0.1, { crook: 0.03 }); }
   // green arrows show the way
   for (const [x, y, z, ry, rz, s] of [[W - 0.06, 6.4, -7.2, -HALFPI, 0, 1.5], [W - 0.06, 12.0, -16.8, -HALFPI, 0], [0.1, 16.8, -L + 0.06, 0, 0], [-W + 0.06, 19.8, -24.4, HALFPI, 0], [-W + 0.06, 24.6, -8.0, HALFPI, 0], [2.6, 29.4, -0.06, PI, 0, 1.5], [W - 0.06, 40.2, -25.6, -HALFPI, 0], [0, 41.2, -L + 0.06, 0, 0], [-W + 0.06, 43.4, -21, HALFPI, 0], [-W + 0.06, 48.8, -5.6, HALFPI, 0], [5.4, 50.0, -0.06, PI, 0]]) k.at(x, y, z, ry, () => k.pic('arrowGreen', 1.3 * (s || 1), 1.3 * (s || 1), 0, 0, 0, { rz, glow: true }));
-  a3DarkEyes(D, g, [[-14.4, 1.6, -21, 1.6], [-14.3, 2.2, -10, 1.2], [14.2, 7.0, -21, 1.5], [3, 4.4, -31.4, 1.7], [-6.4, 7.6, -31.4, 1.3], [14.3, 16.5, -9, 1.6], [6.6, 20.6, -31.4, 1.5], [-14.3, 26.4, -15.6, 1.7], [-3, 27.8, -31.3, 2.0], [14.3, 26, -22, 1.5], [-14.3, 34, -24, 1.8], [-8, 33.4, -0.8, 1.6], [1.5, 45, -31.3, 1.9], [14.3, 46.6, -10, 1.7], [-14.2, 53.6, -20, 2.2], [9, 55, -0.8, 2.0]]);
+  a3DarkEyes(D, g, [[3, 4.4, -31.4, 1.7], [14.3, 16.5, -9, 1.6], [-14.3, 26.4, -15.6, 1.7], [1.5, 45, -31.3, 1.9], [-14.2, 53.6, -20, 2.2]]);
   { const s = skin(k.done(true)); g.add(s); pile.updateMatrixWorld(true); g.add(skin(mergeStatic(pile), { bump: 0.05 })); }
   g.updateMatrixWorld(true); Z.solid.updateMatrixWorld(true); a3ZoneShadow(Z); g.traverse(o => { if (!o.userData.live) o.matrixAutoUpdate = false; });
   D.amb = Z.U.uAmb.value.clone(); Z.reset = () => { D.best = 0; D.won = 0; Z.U.uAmb.value.copy(D.amb); D.lever.on = false; D.bridge.k = 0; D.bridge.v = 0; D.bridge.a = null; D.fall.t = 0; for (const t of D.toast) t.t = 0; }; Z.step = dt => { a3DarkStep(dt, D); a3Dark2Step(dt); };
@@ -11301,7 +11301,7 @@ let frameErrors = 0;
 let _frameT0 = 0;
 function gameFrame(now, frame) {
   _frameT0 = performance.now(); try { animate(now, frame); }
-  catch (e) { if (frameErrors++ < 20) console.error('[frame]', e); try { renderer.render(scene, camera); } catch (_) {} }
+  catch (e) { if (frameErrors++ < 20) console.error('[frame]', e); try { vmUpdate(); } catch (_) {} try { renderer.render(scene, camera); } catch (_) {} }
 }
 $('retryBtn').addEventListener('click',resetGame);
 /* ---- Move to the app -------------------------------------------------------------------------
@@ -14003,6 +14003,10 @@ async function socJoinFriend(pid) {
    nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'up-144', date: 'Jan 1', title: 'Menu fix', lines: [
+    'If the 3 lines button does not open your menu, press Y. Y always works now.',
+    'Act 3: the eyes in Fear Darkness are white now, and there are fewer of them.',
+  ] },
   { id: 'up-143', date: 'Jan 1', title: 'Act 3: the shadow man', lines: [
     'The shadow man in the basement has a new body and moves in a whole new way.',
     'Black pieces fly around him, and he glitches.',
@@ -15029,7 +15033,7 @@ function vmClick(hand) { if (!VMENU.open) return; const h = vmHit(hand); if (h) 
 const clockText = () => { try { return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date().toTimeString().slice(0, 5); } };
 const vmMainSig = () => UPD.next + (SOCIAL.ban ? banLeftText(SOCIAL.ban) : '') + clockText() + walletText() + vmLobbyText() + vmResetText();
 let menuLines = (() => { try { return localStorage.getItem('hngt_lines') === '1'; } catch (_) { return false; } })();
-const menuKey = () => menuLines ? 'the 3 lines button' : 'the 3 lines button (or Y)';
+const menuKey = () => 'the 3 lines button (or Y)';
 // "Press the 3 lines button": every time you start playing, until you open the menu.
 const HINT = { sprite: null, until: 0 };
 function hintHide() { HINT.until = 0; if (HINT.sprite) HINT.sprite.visible = false; }
@@ -15038,7 +15042,7 @@ function menuHint() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 224; const g = c.getContext('2d');
   g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(12, 14, 1008, 206); g.fillStyle = '#f3e27a'; g.fillRect(4, 4, 1008, 206); inkBox(g, 4, 4, 1008, 206, UI_INK, 5);
   g.fillStyle = '#23262d'; g.beginPath(); g.arc(112, 107, 74, 0, 7); g.fill(); g.fillStyle = '#fff'; for (const y of [80, 102, 124]) g.fillRect(76, y, 72, 11);   // the button
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = UI_INK; fitText(g, 'Press the 3 lines button', 606, 72, 790, 56, UI_FONT.type, 'bold'); fitText(g, 'on your left controller to open the menu', 606, menuLines ? 142 : 126, 790, 36, UI_FONT.type, 'bold'); if (!menuLines) { g.fillStyle = UI_PENCIL; fitText(g, "(Y works too if that button doesn't)", 606, 176, 790, 28, UI_FONT.type); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = UI_INK; fitText(g, 'Press the 3 lines button', 606, 72, 790, 56, UI_FONT.type, 'bold'); fitText(g, 'on your left controller to open the menu', 606, 126, 790, 36, UI_FONT.type, 'bold'); { g.fillStyle = UI_PENCIL; fitText(g, "(Y works too if that button doesn't)", 606, 176, 790, 28, UI_FONT.type); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   if (!HINT.sprite) { HINT.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false, depthWrite: false, transparent: true, toneMapped: false })); HINT.sprite.renderOrder = 21; HINT.sprite.scale.set(0.66, 0.144, 1); HINT.sprite.position.set(0, 0.14, -1); camera.add(HINT.sprite); }
   else { HINT.sprite.material.map.dispose(); HINT.sprite.material.map = tex; }
@@ -15049,10 +15053,10 @@ function vmUpdate() {
   if (naming() && VMENU.mesh) {   // the keyboard stays up, and comes along when you turn away from it
     const d = camera.getWorldDirection(_hmT); if (!VMENU.open || VMENU.page !== 'name') vmToggle(true); else { let a = Math.atan2(d.x, d.z) - VMENU.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > 1.1) VMENU.yaw += a; }
   }
-  // The 3 lines button (left controller, button 7) opens and closes the menu. Y (button 5) does too, but only until the
-  // 3 lines button has worked once on this headset: some browsers keep that button for themselves, and then Y is the only way.
+  // The 3 lines button (left controller, button 7) opens and closes the menu, and so does Y (button 5): some headsets and browsers
+  // keep the 3 lines button for themselves, also after it has worked before, and then Y is the only way.
   let y = false;
-  for (const g of grips) if (g.userData.handedness === 'left') { const b = g.userData.source?.gamepad?.buttons, m = !!b?.[7]?.pressed; if (m && !menuLines) { menuLines = true; try { localStorage.setItem('hngt_lines', '1'); } catch (_) {} } y = m || !!b?.[5]?.pressed && !(menuLines && b.length > 7); }
+  for (const g of grips) if (g.userData.handedness === 'left') { const b = g.userData.source?.gamepad?.buttons, m = !!b?.[7]?.pressed; if (m && !menuLines) { menuLines = true; try { localStorage.setItem('hngt_lines', '1'); } catch (_) {} } y = m || !!b?.[5]?.pressed; }
   if (y && !VMENU.yWas && gameStarted) vmToggle();
   VMENU.yWas = y;
   if (!VMENU.open) return;

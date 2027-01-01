@@ -109,7 +109,7 @@ try { const m = /[#&]hgp=([\w.~-]{100,700})$/.exec(location.hash); if (m) { loca
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20270101064138, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20270101225313, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   need: null, home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -7316,7 +7316,7 @@ let frameErrors = 0;
 let _frameT0 = 0;
 function gameFrame(now, frame) {
   _frameT0 = performance.now(); try { animate(now, frame); }
-  catch (e) { if (frameErrors++ < 20) console.error('[frame]', e); try { renderer.render(scene, camera); } catch (_) {} }
+  catch (e) { if (frameErrors++ < 20) console.error('[frame]', e); try { vmUpdate(); } catch (_) {} try { renderer.render(scene, camera); } catch (_) {} }
 }
 $('retryBtn').addEventListener('click',resetGame);
 /* ---- Move to the app -------------------------------------------------------------------------
@@ -10014,6 +10014,10 @@ async function socJoinFriend(pid) {
    nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'up-144', date: 'Jan 1', title: 'Menu fix', lines: [
+    'If the 3 lines button does not open your menu, press Y. Y always works now.',
+    'Act 3: the eyes in Fear Darkness are white now, and there are fewer of them.',
+  ] },
   { id: 'up-143', date: 'Jan 1', title: 'Act 3: the shadow man', lines: [
     'The shadow man in the basement has a new body and moves in a whole new way.',
     'Black pieces fly around him, and he glitches.',
@@ -11039,7 +11043,7 @@ function vmClick(hand) { if (!VMENU.open) return; const h = vmHit(hand); if (h) 
 const clockText = () => { try { return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch (_) { return new Date().toTimeString().slice(0, 5); } };
 const vmMainSig = () => UPD.next + (SOCIAL.ban ? banLeftText(SOCIAL.ban) : '') + clockText() + walletText() + vmLobbyText() + vmResetText();
 let menuLines = (() => { try { return localStorage.getItem('hngt_lines') === '1'; } catch (_) { return false; } })();
-const menuKey = () => menuLines ? 'the 3 lines button' : 'the 3 lines button (or Y)';
+const menuKey = () => 'the 3 lines button (or Y)';
 // "Press the 3 lines button": every time you start playing, until you open the menu.
 const HINT = { sprite: null, until: 0 };
 function hintHide() { HINT.until = 0; if (HINT.sprite) HINT.sprite.visible = false; }
@@ -11048,7 +11052,7 @@ function menuHint() {
   const c = document.createElement('canvas'); c.width = 1024; c.height = 224; const g = c.getContext('2d');
   g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(12, 14, 1008, 206); g.fillStyle = '#f3e27a'; g.fillRect(4, 4, 1008, 206); inkBox(g, 4, 4, 1008, 206, UI_INK, 5);
   g.fillStyle = '#23262d'; g.beginPath(); g.arc(112, 107, 74, 0, 7); g.fill(); g.fillStyle = '#fff'; for (const y of [80, 102, 124]) g.fillRect(76, y, 72, 11);   // the button
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = UI_INK; fitText(g, 'Press the 3 lines button', 606, 72, 790, 56, UI_FONT.type, 'bold'); fitText(g, 'on your left controller to open the menu', 606, menuLines ? 142 : 126, 790, 36, UI_FONT.type, 'bold'); if (!menuLines) { g.fillStyle = UI_PENCIL; fitText(g, "(Y works too if that button doesn't)", 606, 176, 790, 28, UI_FONT.type); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = UI_INK; fitText(g, 'Press the 3 lines button', 606, 72, 790, 56, UI_FONT.type, 'bold'); fitText(g, 'on your left controller to open the menu', 606, 126, 790, 36, UI_FONT.type, 'bold'); { g.fillStyle = UI_PENCIL; fitText(g, "(Y works too if that button doesn't)", 606, 176, 790, 28, UI_FONT.type); }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   if (!HINT.sprite) { HINT.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, fog: false, depthWrite: false, transparent: true, toneMapped: false })); HINT.sprite.renderOrder = 21; HINT.sprite.scale.set(0.66, 0.144, 1); HINT.sprite.position.set(0, 0.14, -1); camera.add(HINT.sprite); }
   else { HINT.sprite.material.map.dispose(); HINT.sprite.material.map = tex; }
@@ -11059,10 +11063,10 @@ function vmUpdate() {
   if (naming() && VMENU.mesh) {   // the keyboard stays up, and comes along when you turn away from it
     const d = camera.getWorldDirection(_hmT); if (!VMENU.open || VMENU.page !== 'name') vmToggle(true); else { let a = Math.atan2(d.x, d.z) - VMENU.yaw; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > 1.1) VMENU.yaw += a; }
   }
-  // The 3 lines button (left controller, button 7) opens and closes the menu. Y (button 5) does too, but only until the
-  // 3 lines button has worked once on this headset: some browsers keep that button for themselves, and then Y is the only way.
+  // The 3 lines button (left controller, button 7) opens and closes the menu, and so does Y (button 5): some headsets and browsers
+  // keep the 3 lines button for themselves, also after it has worked before, and then Y is the only way.
   let y = false;
-  for (const g of grips) if (g.userData.handedness === 'left') { const b = g.userData.source?.gamepad?.buttons, m = !!b?.[7]?.pressed; if (m && !menuLines) { menuLines = true; try { localStorage.setItem('hngt_lines', '1'); } catch (_) {} } y = m || !!b?.[5]?.pressed && !(menuLines && b.length > 7); }
+  for (const g of grips) if (g.userData.handedness === 'left') { const b = g.userData.source?.gamepad?.buttons, m = !!b?.[7]?.pressed; if (m && !menuLines) { menuLines = true; try { localStorage.setItem('hngt_lines', '1'); } catch (_) {} } y = m || !!b?.[5]?.pressed; }
   if (y && !VMENU.yWas && gameStarted) vmToggle();
   VMENU.yWas = y;
   if (!VMENU.open) return;
