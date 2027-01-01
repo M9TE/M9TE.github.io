@@ -108,7 +108,7 @@ try { const m = /[#&]hgp=([\w.~-]{100,700})$/.exec(location.hash); if (m) { loca
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20270101053732, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20270101064138, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   need: null, home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -262,6 +262,7 @@ const $ = (id) => document.getElementById(id);
 const loading = $('loading'), startScreen = $('start'), caughtScreen = $('caught');
 const promptEl = $('prompt'), statusEl = $('status');
 const MODEL_PATHS = {
+  thing: 'models_fast/hello_neighbor_thing.glb',
   act3: 'models_fast/hello_neighbor_act_3_house.glb',
   cardLock: 'models_fast/hello_neighbor_keycard_lock.glb', nail: 'models_fast/hello_neighbor_nail.glb', blueKey: 'models_fast/hello_neighbor_blue_key.glb', blueLock: 'models_fast/hello_neighbor_blue_lock.glb', schoolClock: 'models_fast/hello_neighbor_school_clock.glb', train: 'models_fast/hello_neighbor_train.glb', rack: 'models_fast/hello_neighbor_rack.glb', glassCupboard: 'models_fast/hello_neighbor_cupboard_2.glb', juice: 'models_fast/hello_neighbor_juice.glb', alfombra: 'models_fast/hello_neighbor_alfombra.glb', plank: 'models_fast/hello_neighbor_plank.glb', crowbar: 'models/hello_neighbor_crowbar.glb', keyCard: 'models/hello_neighbor_key_card.glb', chairPaint: 'models_fast/hello_neighbor_chair_paint.glb', gateCabinet: 'models_fast/hello_neighbor_gate_cabinet.glb', longLadder: 'models_fast/hello_neighbor_ladder.glb', lever: 'models_fast/hello_neighbor_lever.glb', locker: 'models_fast/hello_neighbor_locker.glb', schoolLocker: 'models_fast/hello_neighbor_locker_remodeled.glb', mannequin: 'models_fast/hello_neighbor_mannequin.glb', school: 'models_fast/hello_neighbor_school.glb', cake: 'models_fast/hello_neighbor_cake.glb', cakeParty: 'models_fast/hello_neighbor_cake_birthday.glb', escalator: 'models_fast/hello_neighbor_escalator.glb', toyTruck: 'models_fast/hello_neighbor_toy_truck.glb', trapdoor: 'models_fast/hello_neighbor_trapdoor.glb', wallLamp: 'models_fast/hello_neighbor_wall_lamp.glb', greenKey: 'models_fast/hello_neighbor_green_key.glb', greenLock: 'models_fast/hello_neighbor_green_lock.glb', whiteKey: 'models_fast/hello_neighbor_white_key.glb', whiteLock: 'models_fast/hello_neighbor_white_lock.glb', knifeBear: 'models_fast/project_bear5.glb',
   door: 'models/hello_neighbor_old_door_remake.glb',          // its frame is used round every doorway
@@ -1970,6 +1971,91 @@ function a3Dark2Step(dt) {
   b.a ??= b.up; const was = b.a; if (l.on && l.k > 0.8) { if (b.a < b.down || Math.abs(b.v) > 0.05) { b.v += dt * (1.2 + 3.4 * Math.cos(b.a)); b.a += b.v * dt; if (b.a > b.down) { b.a = b.down; if (b.v > 0.4) Sfx.play('a3drop', at(-2, 38.8, -30), 24); b.v *= -0.22; if (Math.abs(b.v) < 0.12) b.v = 0; } } } if (was !== b.a || Math.abs(b.g.rotation.z - b.a) > 1e-4) { b.g.rotation.z = b.a; b.col.place(); }
 }
 
+/* ---------- The Thing (the shadow man of the basement) ----------
+   The body is "Hello Neighbor: Shadow Man / The Thing (Rigged)" by ultbee (CC BY 4.0). How he moves is made here, after pictures of the real one:
+   he walks bent over with hanging claws and a crooked head, spreads his arms when he looks at you, his hands swell to fists when he comes,
+   his arms and legs grow thin and thick all the time, and the black pieces around him never hang still. */
+const TH_K = 1.12, TH_WALK = 1.2, TH_RUN = 2.25;   // his size; metres for one step (walking, running)
+function thingBuild(src, mat, eyeMat) {
+  const t = skeletonClone(src), root = new THREE.Group(), B = {}, V = (x, y, z) => new THREE.Vector3(x, y, z); root.add(t); root.updateMatrixWorld(true);
+  t.traverse(o => { if (o.isBone) B[o.name.replace(/^mixamorig:?/, '').replace(/_\d+$/, '')] = o; if (o.isMesh) { o.frustumCulled = false; const eyes = o.geometry.attributes.position.count < 3000; o.material = eyes ? eyeMat : mat; if (!eyes && !o.geometry.attributes.aBit) thingBits(o.geometry); } });
+  const R = {}; for (const [n, b] of Object.entries(B)) { const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()); R[n] = { b, q0: b.quaternion.clone(), p: pq, pi: pq.clone().invert(), at: b.getWorldPosition(V(0, 0, 0)), W: new THREE.Quaternion() }; }
+  const dir = (a, b) => R[b].at.clone().sub(R[a].at).normalize(), len = (a, b) => R[b].at.distanceTo(R[a].at);
+  for (const s of ['Left', 'Right']) { R[s + 'Arm'].d = dir(s + 'Arm', s + 'ForeArm'); R[s + 'ForeArm'].d = dir(s + 'ForeArm', s + 'Hand'); R[s + 'Hand'].d = dir(s + 'Hand', s + 'HandMiddle1'); R[s + 'UpLeg'].l = len(s + 'UpLeg', s + 'Leg'); R[s + 'Leg'].l = len(s + 'Leg', s + 'Foot'); R[s + 'UpLeg'].d = dir(s + 'UpLeg', s + 'Leg'); R[s + 'Leg'].d = dir(s + 'Leg', s + 'Foot'); }
+  const hp = B.Hips.parent; return { root, B, R, hipIn: hp.matrixWorld.clone().invert(), hip: R.Hips.at.clone(), w: { walk: 1, run: 0, look: 0, mad: 0, grab: 0 }, want: 'walk', t: Math.random() * 9, ph: 0 };
+}
+// Which corners belong to one loose piece, and where its middle is (the body itself does not move).
+function thingBits(g) {
+  const p = g.attributes.position, n = p.count, par = new Int32Array(n).map((_, i) => i), f = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, at = new Map(), ix = g.index.array;
+  for (let i = 0; i < n; i++) { const k = Math.round(p.getX(i) * 1e4) + '_' + Math.round(p.getY(i) * 1e4) + '_' + Math.round(p.getZ(i) * 1e4); if (at.has(k)) par[f(i)] = f(at.get(k)); else at.set(k, i); }
+  for (let i = 0; i < ix.length; i += 3) { par[f(ix[i])] = f(ix[i + 1]); par[f(ix[i + 1])] = f(ix[i + 2]); }
+  const S = new Map(); for (let i = 0; i < n; i++) { const r = f(i), s = S.get(r) || S.set(r, [0, 0, 0, 0, 0]).get(r); s[0] += p.getX(i); s[1] += p.getY(i); s[2] += p.getZ(i); s[3]++; if (Math.abs(p.getX(i)) < 0.21 && Math.abs(p.getY(i) - 2.525) < 0.1 && p.getZ(i) > 0.22) s[4] = 200; }
+  const a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const r = f(i), s = S.get(r), c = s[3], x = s[0] / c, y = s[1] / c, z = s[2] / c; a.set([x, y, z, c > 400 ? -1 : 1 + (r * 7.31 % 97) + s[4]], i * 4); } g.setAttribute('aBit', new THREE.BufferAttribute(a, 4));
+}
+const TH_HASH = `float thH(float a, float b){ return fract(sin(mod(a, 91.7) * 12.9898 + b * 78.233) * 43758.5453); }
+// a tear: for a blink, slices of him jump to the side
+vec3 thTear(vec3 w, float t){ float on = step(.7, thH(floor(t * 2.6), 3.)) * step(.35, thH(floor(t * 17.), 5.)), b = floor(w.y * 7. + thH(floor(t * 17.), 9.)), k = step(.5, thH(b, floor(mod(t * 17., 83.)))); return vec3(thH(b, 1. + floor(mod(t * 17., 61.))) - .5, 0., thH(b, 2. + floor(mod(t * 17., 53.))) - .5) * .5 * on * k; }
+`;
+const TH_BITS = TH_HASH + `attribute vec4 aBit;
+vec3 thBit(vec3 p){ if (aBit.w < 0.) return p; float s = aBit.w, jt = floor(uT * (5. + 9. * fract(s * .71)) + s), t = mix(uT, jt / 9., step(.5, fract(s * .53))) * (1.1 + fract(s * .37) * 1.6) + s; vec3 c = aBit.xyz, q = p - c; float a = .55 * sin(t) + .3 * sin(t * 2.3 + s), b = .5 * sin(t * .8 + s * 2.); q.xy = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xy; q.yz = mat2(cos(b), sin(b), -sin(b), cos(b)) * q.yz; q *= 1. + .35 * sin(t * 1.3 + s * 3.);
+ vec3 o = vec3(sin(t * .9), sin(t * 1.2 + 2.), cos(t * 1.05)) * .045; if (c.y > 2.45) { vec3 h = c - vec3(0., 2.5, .1); o += h * (.1 + .12 * sin(t * .6 + s)) + vec3(0., .07, 0.); if (s > 150.) o += vec3(sign(c.x) * .3, .14, -.16); } if (thH(jt, s) > .9) { o += (vec3(thH(jt, s + 1.), thH(jt, s + 2.), thH(jt, s + 3.)) - .5) * .5; q *= 1.5; } return c + q + o; }`;
+const _shmV = new THREE.Vector3(), _shmU = new THREE.Vector3(), _shmQ = new THREE.Quaternion(), _shmP = new THREE.Quaternion(), _shmE = new THREE.Euler(), _shmX = new THREE.Vector3(1, 0, 0);
+const shmN = (t, s) => Math.sin(t * 1.0 + s) * 0.5 + Math.sin(t * 2.17 + s * 2.3) * 0.3 + Math.sin(t * 3.9 + s * 4.1) * 0.2;   // never the same
+function thSnap(t, s) { const k = Math.floor(t), h = i => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return (v - Math.floor(v)) * 2 - 1; }, u = Math.min(1, (t - k) * 7); return h(k - 1) + (h(k) - h(k - 1)) * u * u * (3 - 2 * u); }   // holds still, then jerks
+function thingPose(C, dt) {
+  const { R, B, w } = C; C.t += dt; const t = C.t; for (const k in w) { const to = C.want === k ? 1 : 0, r = k === 'grab' || C.want === 'grab' ? 14 : C.want === 'run' ? 8 : 4.5; w[k] += (to - w[k]) * (1 - Math.exp(-r * dt)); }
+  let sum = 0; for (const k in w) sum += w[k]; const mix = (a, b, c, d, e) => (a * w.walk + b * w.run + c * w.look + d * w.mad + e * w.grab) / sum, mv = (w.walk + w.run) / sum, ph = C.ph, P2 = Math.PI * 2;
+  // a bone turned away from how the model stands: W is its turn in the body's own directions
+  const put = (n, W, parent) => { const q = R[n]; q.W.copy(W); _shmP.copy(parent ? R[parent].W : _shmI).invert().multiply(W); q.b.quaternion.copy(q.pi).multiply(_shmP).multiply(q.p).multiply(q.q0); }, eul = (x, y, z) => _shmQ.setFromEuler(_shmE.set(x, y, z, 'YXZ'));
+  const step = Math.cos(ph * P2), bob = Math.cos(ph * 2 * P2), br = Math.sin(t * 1.7);
+  // hips and back
+  const hipY = mix(-0.11 - 0.035 * bob, -0.17 + 0.06 * bob, -0.13 + 0.015 * br, -0.1 + 0.03 * Math.sin(t * 5), -0.05), sway = mix(0.05 * Math.sin(ph * P2), 0.03 * Math.sin(ph * P2), 0.05 * Math.sin(t * 0.9), 0.04 * Math.sin(t * 3.1), 0), lean = mix(0.2, 0.42, 0.2, -0.06, 0.12);
+  B.Hips.position.copy(_shmV.set(C.hip.x + sway, C.hip.y + hipY, C.hip.z - lean * 0.12)).applyMatrix4(C.hipIn);
+  const tw = mix(0.16 * step, 0.3 * step, 0.12 * shmN(t * 0.8, 1), 0.2 * Math.sin(t * 2.6), 0), bend = mix(0.24 + 0.02 * bob, 0.14, 0.2 + 0.03 * br, -0.02 + 0.06 * Math.sin(t * 4.1), 0.06), rl = mix(0.05 * Math.sin(ph * P2 + 0.5), 0.05 * Math.sin(ph * P2), 0.1 * shmN(t * 0.7, 5), 0.12 * Math.sin(t * 1.9), 0);
+  put('Hips', eul(lean * 0.5, -tw * 0.5, rl * -0.5)); put('Spine', eul(lean + bend * 0.5, tw * 0.2, rl * 0.3), 'Hips'); put('Spine1', eul(lean + bend * 1.3, tw * 0.7, rl * 0.7), 'Spine'); put('Spine2', eul(lean + bend * 2.1, tw, rl), 'Spine1');
+  // the head hangs crooked, jerks to another side, and looks where he goes (or at you)
+  const sn = thSnap(t * 0.75, 3), sn2 = thSnap(t * 1.25 + 0.4, 8), hr = mix(0.3 * sn + 0.05 * step, 0.16 * sn2, 0.5 * sn2, 0.35 * Math.sin(t * 6.3), 0), hy = mix(0.28 * sn2, 0.05 * sn, 0.16 * sn, 0.3 * Math.sin(t * 4.7), 0), hx = mix(0.14 + 0.05 * bob, 0.1, 0.24 + 0.1 * shmN(t, 2), 0.2 + 0.15 * Math.sin(t * 5.3), 0.5 + 0.05 * Math.sin(t * 37));
+  put('Neck', eul(mix(1.05, 0.8, 0.85, 0.15, 0.7), hy * 0.4, hr * 0.5), 'Spine2'); put('Head', eul(hx, hy, hr), 'Neck');
+  // feet: one stays where it stands while the other one swings forward
+  for (const [s, sg, o] of [['Left', 1, 0], ['Right', -1, 0.5]]) {
+    const u = (ph + o) % 1, foot = (S, du, hi, back) => { if (u < du) { const k = u / du, z = S * du * 2 * (0.5 - back - k), up = Math.max(0, (k - 0.62) / 0.38); return [z, up * up * 0.12, up * up * 0.55 - Math.max(0, 1 - k * 7) * 0.2]; } const k = (u - du) / (1 - du), e = k * k * (3 - 2 * k), z0 = S * du * 2 * (-0.5 - back), z1 = S * du * 2 * (0.5 - back); return [z0 + (z1 - z0) * e, 0.12 * (1 - k) ** 2 + hi * Math.sin(Math.PI * Math.min(1, k * 1.05)), 0.55 * (1 - k) ** 1.5 - 0.2 * k * k * k]; };
+    const A = foot(TH_WALK / TH_K, 0.56, 0.13, 0.05), Q = foot(TH_RUN / TH_K, 0.3, 0.42, 0.06), st = [sg * 0.08 + 0.03, 0, 0], m = i => mix(A[i], Q[i], st[i], st[i], st[i]);
+    const hip = _shmV.copy(R[s + 'UpLeg'].at).sub(C.hip).applyQuaternion(R.Hips.W).add(_shmU.set(C.hip.x + sway, C.hip.y + hipY, C.hip.z - lean * 0.12)), fx = sg * mix(0.13, 0.1, 0.25, 0.2, 0.2), fy = R[s + 'Foot'].at.y + m(1), dz = m(0) + R[s + 'Foot'].at.z - hip.z, dy = hip.y - fy, l1 = R[s + 'UpLeg'].l, l2 = R[s + 'Leg'].l, d = Math.min(Math.hypot(dz, dy), l1 + l2 - 0.004), a = Math.atan2(dz, dy), c1 = Math.acos(THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1)), c2 = Math.acos(THREE.MathUtils.clamp((l2 * l2 + d * d - l1 * l1) / (2 * l2 * d), -1, 1)), side = Math.atan2(fx - hip.x, dy);
+    const go = (n, k) => { const v = _shmU.set(Math.sin(side), -Math.cos(k), Math.sin(k)).normalize(); return _shmQ.setFromUnitVectors(R[n].d, v); }; put(s + 'UpLeg', go(s + 'UpLeg', a + c1), 'Hips'); put(s + 'Leg', go(s + 'Leg', a - c2), s + 'UpLeg'); put(s + 'Foot', eul(m(2), sg * 0.16, 0), s + 'Leg'); put(s + 'ToeBase', eul(Math.max(0, m(2)) * 0.25, sg * 0.16, 0), s + 'Foot');
+  }
+  // arms: they hang and swing late; x is away from the body
+  for (const [s, sg, o] of [['Left', 1, 0.5], ['Right', -1, 0]]) {
+    const q = Math.cos((ph + o) * P2), l = Math.cos((ph + o) * P2 - 0.7), n = shmN(t * 1.1, sg * 3 + 4), n2 = shmN(t * 1.4, sg * 5 + 9), j = thSnap(t * 1.6, sg + 12), hit = Math.max(0, q), D = (a, b) => _shmU.set(a[0] * sg, a[1], a[2]).normalize();
+    const m3 = (a, b, c, d, e) => [0, 1, 2].map(i => mix(a[i], b[i], c[i], d[i], e[i]));
+    const U = m3([0.34 + 0.05 * n, -1, 0.02 + 0.34 * q], [0.62 - 0.3 * hit, -0.75 + 0.45 * hit, -0.35 + 1.15 * hit], [0.78 + 0.14 * n, -0.8, 0.12 + 0.12 * n2], [0.95, 0.3 + 0.1 * n, 0.35], [0.75, 0.1 + 0.2 * Math.sin(t * 17 + sg), 0.65]);
+    const F = m3([0.12 + 0.1 * n2, -1, 0.26 + 0.34 * l], [0.1 + 0.25 * (1 - hit), -0.55 + 0.3 * hit, 0.75], [0.3 + 0.22 * n2, -0.9, 0.5 + 0.2 * n], [-0.55, 0.95, 0.05 + 0.12 * Math.sin(t * 7 + sg)], [0.15, 0.55 + 0.25 * Math.sin(t * 17 + sg + 0.6), 0.9]);
+    const H = m3([0.02, -1, 0.42 + 0.3 * l], [-0.1, -0.5, 0.8], [0.25, -0.75 + 0.2 * j, 0.7], [-0.85, 0.35, -0.1], [-0.25, 0.1 + 0.4 * Math.sin(t * 17 + sg + 1.2), 1]);
+    put(s + 'Shoulder', eul(lean + bend * 2.1 - mix(0, 0.1, 0, 0.1, 0.1), tw + sg * mix(-0.2, -0.25, -0.1, 0, -0.45), rl + sg * mix(-0.06, 0.02, 0.06, 0.5, 0.1)), 'Spine2');
+    for (const [b, v, p] of [['Arm', U, 'Shoulder'], ['ForeArm', F, 'Arm'], ['Hand', H, 'ForeArm']]) put(s + b, _shmQ.setFromUnitVectors(R[s + b].d, D(v)), s + p);
+    // claws: half closed when he walks, wide open when he looks, fists when he runs
+    for (const [fi, i] of [['Index', -1.5], ['Middle', -0.5], ['Ring', 0.5], ['Pinky', 1.5]]) { const c = mix(0.36 + 0.14 * shmN(t * 1.3, i + sg * 7), 1.15, 0.12 + 0.22 * shmN(t * 2.2, i * 2 + sg), 0.35 + 0.15 * Math.sin(t * 9 + i), 0.2 + 0.12 * Math.sin(t * 16 + i)), sp = mix(0.03, 0, 0.16, 0.12, 0.2) * i; for (const k of [1, 2, 3]) { const r = R[s + 'Hand' + fi + k]; if (r) r.b.quaternion.copy(r.q0).multiply(_shmP.setFromEuler(_shmE.set(c * (k === 1 ? 0.7 : 1), 0, k === 1 ? -sp * sg : 0))); } }
+  }
+  // thin and thick, all the time; the hands swell when he comes for you
+  const th = (s, lo) => 1 + lo * shmN(t * 1.25, s) * 1.5, sc = (n, k, y = 1) => { const b = R[n]?.b; if (b) b.scale.set(k, y, k); };
+  for (const [s, i] of [['Left', 1], ['Right', 6]]) { const a = th(i, 0.3), f = th(i + 1.1, 0.4), h = mix(1 + 0.38 * Math.max(0, shmN(t * 0.7, i * 3)), 1.75 + 0.25 * shmN(t * 3, i), 1.2 + 0.3 * shmN(t * 0.9, i * 2), 1.15, 1.25), u = th(i + 2.3, 0.26), g = th(i + 3.7, 0.36); sc(s + 'Arm', a); sc(s + 'ForeArm', f / a); sc(s + 'Hand', h / f, h); sc(s + 'UpLeg', u); sc(s + 'Leg', g / u); sc(s + 'Foot', 1 / g); }
+  { const k = th(11, 0.09); sc('Spine1', k); sc('Spine2', 1 / k * th(12, 0.07)); sc('Neck', th(13, 0.2)); const a = R.Spine2.b.scale.x * k, n = R.Neck.b.scale.x; for (const s of ['Left', 'Right']) sc(s + 'Shoulder', 1); sc('Head', 1 / (a * n) * (1 + 0.05 * shmN(t * 2, 7))); }
+}
+const _shmI = new THREE.Quaternion();
+// ---------- black pieces that fly around him: cut from his own body, they circle, freeze, jump and blink ----------
+function thingFly(src, uT, n = 150) {
+  let g = null; src.traverse(o => { if (o.isMesh && o.geometry.attributes.aBit) g = o.geometry; }); const p = g.attributes.position, a = g.attributes.aBit, ix = g.index.array, by = new Map(); for (let i = 0; i < ix.length; i += 3) { if (a.getW(ix[i]) < 0) continue; const k = [0, 1, 2].map(c => a.getComponent(ix[i], c).toFixed(4)).join(); (by.get(k) || by.set(k, []).get(k)).push(ix[i], ix[i + 1], ix[i + 2]); }
+  const L = [...by.values()], P = [], A = [], R = seeded(31); for (let i = 0; i < n; i++) { const l = L[Math.floor(R() * L.length)], id = [i + 1, R(), R(), R()]; let m = 0; for (const v of l) m = Math.max(m, Math.hypot(p.getX(v) - a.getX(v), p.getY(v) - a.getY(v), p.getZ(v) - a.getZ(v))); const k = (0.05 + 0.13 * R() ** 2) / m; for (const v of l) { P.push((p.getX(v) - a.getX(v)) * k, (p.getY(v) - a.getY(v)) * k, (p.getZ(v) - a.getZ(v)) * k); A.push(...id); } }
+  const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); q.setAttribute('aFly', new THREE.Float32BufferAttribute(A, 4));
+  const m = new THREE.Mesh(q, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uT, uMad: { value: 0 } }, vertexShader: 'attribute vec4 aFly; uniform float uT, uMad; varying vec3 vV;\n' + TH_HASH + `void main(){ float s = aFly.x, tk = floor(uT * (4. + 8. * aFly.y) + s * .37), jump = step(.84 - .14 * uMad, thH(tk, s)), t = mix(uT, tk / (4. + 8. * aFly.y), step(.55, aFly.z));
+ float w = (.5 + 1.5 * aFly.w) * (aFly.z > .28 ? 1. : -1.) * (1. + .15 * uMad), a = s * 2.4 + t * w, r = .42 + .75 * aFly.y * aFly.y + .12 * sin(t * 1.7 + s), y = .15 + 2.75 * fract(aFly.w * 7.3 + t * .035 * (.5 + aFly.y)) + .1 * sin(t * 2.1 + s * 1.7);
+ vec3 c = vec3(cos(a) * r, y, sin(a) * r * .85); c += (vec3(thH(tk, s + 1.), thH(tk, s + 2.), thH(tk, s + 3.)) - .5) * vec3(.9, .7, .9) * jump; if (uMad > 1.5) c.z = -abs(c.z); float e = t * (1.5 + 3. * aFly.z) + s, f = e * .7 + thH(tk, s + 4.) * 6. * jump, z = (1. + .6 * jump) * step(.1, thH(tk, s + 6.));
+ vec3 q = position * z; q.y *= 1. + 2.2 * step(.95, thH(tk, s + 7.)); q.xy = mat2(cos(e), sin(e), -sin(e), cos(e)) * q.xy; q.yz = mat2(cos(f), sin(f), -sin(f), cos(f)) * q.yz;
+ vec4 mv = modelViewMatrix * vec4(c + q, 1.); vV = mv.xyz; gl_Position = projectionMatrix * mv; }`, fragmentShader: `varying vec3 vV; void main(){ vec3 n = normalize(cross(dFdx(vV), dFdy(vV))); float e = 1. - abs(dot(n, normalize(vV))); gl_FragColor = vec4(vec3(.0012, .0016, .0032) + vec3(.014, .025, .04) * e * e, 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` })); m.frustumCulled = false; m.userData.noCast = true; return m;
+}
+
 /* The basement of Act 3 (behind the yellow door with the card lock): down the long crooked stairs, through the washing machine,
    the candle room, the green hall, the long corridor where The Thing walks (stand still), the red fence (double jump), the exit
    door where the Neighbor grabs you (shove him), and the plank tunnel. Every room has its own lamps, so a light never shines
@@ -1977,11 +2063,17 @@ function a3Dark2Step(dt) {
 const A3BM = { rt: {},  z: null, sec: {}, spots: [], on: { water: false, wash: false, gate: false }, live: [], jets: [], flames: [], dyn: [], T: null, N: null, cp: null };
 const BM_VERT = `varying vec2 vU; varying vec3 vP, vN, vC; uniform vec2 uR; uniform float uT;
 #include <skinning_pars_vertex>
+#ifdef BMBITS
+${TH_BITS}
+#endif
 void main(){ vec3 transformed = position, objectNormal = normal; vC = vec3(1.);
+ #ifdef BMBITS
+ transformed = thBit(position);
+ #endif
  #include <skinbase_vertex>
  #include <skinnormal_vertex>
  #include <skinning_vertex>
-#ifdef BMSHADOW
+#if defined(BMSHADOW) && !defined(BMBITS)
  { float w = sin(transformed.y * 9. + uT * 7.) * sin(transformed.x * 11. - uT * 5.) * sin(transformed.z * 8. + uT * 6.); transformed += normalize(objectNormal) * (w * .028 - .004); }
 #endif
  vec4 p = vec4(transformed, 1.); vec3 n = objectNormal;
@@ -1991,7 +2083,11 @@ void main(){ vec3 transformed = position, objectNormal = normal; vC = vec3(1.);
 #ifdef USE_COLOR
  vC = color;
 #endif
- vec4 w = modelMatrix * p; vP = w.xyz; vN = mat3(modelMatrix) * n; vU = uv * uR; gl_Position = projectionMatrix * viewMatrix * w; }`;
+ vec4 w = modelMatrix * p;
+#ifdef BMBITS
+ w.xyz += thTear(w.xyz, uT);
+#endif
+ vP = w.xyz; vN = mat3(modelMatrix) * n; vU = uv * uR; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const BM_FRAG = `varying vec2 vU; varying vec3 vP, vN, vC; uniform sampler2D uN, uMap, uLh; uniform mat4 uLM[2]; uniform vec4 uLp[2], uLd[2], uLc[2], uPp[4]; uniform vec2 uLt[2]; uniform vec3 uPc[4], uAmb, uFog, uC; uniform float uGlow, uBump, uSpec, uShell, uT;
 #ifdef BMTWO
 uniform vec3 uG0, uG1; uniform vec2 uGr; vec3 bmTwo(vec3 t){ return mix(uG0, uG1, smoothstep(uGr.x, uGr.y, dot(t, vec3(.3, .5, .2)))); }
@@ -2020,15 +2116,16 @@ void main(){ vec3 c = uC * vC; float hh = .5, al = 1.; vec3 toC = cameraPosition
  for (int i = 0; i < 2; i++) { if (uLp[i].w <= 0.) continue; vec3 d = uLp[i].xyz - vP; float l = length(d); d /= l; float k = clamp(1. - l / uLc[i].w, 0., 1.); if (k <= 0.) continue; float cs = dot(-d, uLd[i].xyz), cone = smoothstep(uLd[i].w, uLd[i].w + .42, cs), e = max(dot(n, d), 0.); if (cone > 0.) cone *= lamp(i, vP + gn * .05);
   L += uLp[i].w * uLc[i].rgb * (cone * (.05 + .95 * e) * (.12 + 1.75 * k * k) + .035 * k * k * (.4 + .6 * e)); if (gl > 0.) S += uLp[i].w * uLc[i].rgb * (cone * .5 + .06) * pow(max(dot(Rs, d), 0.), 22.) * gl * k; }
  for (int i = 0; i < 4; i++) { if (uPp[i].w <= 0.) continue; vec3 d = uPp[i].xyz - vP; float l = length(d), k = clamp(1. - l / uPp[i].w, 0., 1.); if (k <= 0.) continue; d /= l; L += uPc[i] * k * k * (.25 + .75 * max(dot(n, d), 0.)); if (gl > 0.) S += uPc[i] * k * .4 * pow(max(dot(Rs, d), 0.), 26.) * gl; }
+ L *= .24; S *= .3;   // so much darker: the lamps are only small dim pools
  { float k = clamp(1. - dist / 5.5, 0., 1.); L += vec3(.03, .034, .038) * k * k * max(dot(n, V), 0.); }
- c = c * L + S * (.35 + fr * 2.) + c * uGlow; c = mix(uFog, c, exp(-dist * .034));
+ c = c * L + S * (.35 + fr * 2.) + c * uGlow; c = mix(uFog, c, exp(-dist * .085));
  gl_FragColor = vec4(c, 1.);
 #endif
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`;
 function bmMat(U, map, o = {}) {
-  const m = new THREE.ShaderMaterial({ vertexShader: BM_VERT, fragmentShader: BM_FRAG, uniforms: { ...U, uMap: { value: map || null }, uC: { value: new THREE.Color(o.color ?? 0xffffff) }, uR: { value: new THREE.Vector2(1, 1) }, uGlow: { value: o.glow || 0 }, uBump: { value: o.bump ?? 0.012 }, uSpec: { value: o.spec ?? 0.3 }, uShell: { value: o.shell ? 1 : 0 } }, vertexColors: !!o.vc, side: o.side ?? THREE.DoubleSide }); if (map) m.defines.BMMAP = ''; if (o.two) { m.defines.BMTWO = ''; m.uniforms.uG0 = { value: new THREE.Color(o.two[0]) }; m.uniforms.uG1 = { value: new THREE.Color(o.two[1]) }; m.uniforms.uGr = { value: new THREE.Vector2(o.two[2], o.two[3]) }; } if (o.cut) m.defines.BMCUT = ''; if (o.shadow) m.defines.BMSHADOW = ''; return m;
+  const m = new THREE.ShaderMaterial({ vertexShader: BM_VERT, fragmentShader: BM_FRAG, uniforms: { ...U, uMap: { value: map || null }, uC: { value: new THREE.Color(o.color ?? 0xffffff) }, uR: { value: new THREE.Vector2(1, 1) }, uGlow: { value: o.glow || 0 }, uBump: { value: o.bump ?? 0.012 }, uSpec: { value: o.spec ?? 0.3 }, uShell: { value: o.shell ? 1 : 0 } }, vertexColors: !!o.vc, side: o.side ?? THREE.DoubleSide }); if (map) m.defines.BMMAP = ''; if (o.two) { m.defines.BMTWO = ''; m.uniforms.uG0 = { value: new THREE.Color(o.two[0]) }; m.uniforms.uG1 = { value: new THREE.Color(o.two[1]) }; m.uniforms.uGr = { value: new THREE.Vector2(o.two[2], o.two[3]) }; } if (o.cut) m.defines.BMCUT = ''; if (o.shadow) m.defines.BMSHADOW = ''; if (o.bits) m.defines.BMBITS = ''; return m;
 }
 // ---------- one room: its lamps, its walls, what stands in it ----------
 function bmSec(name, o) {
@@ -2155,7 +2252,7 @@ function bmShelf(K) { K.cyl('#5d5146', 0.035, 0.035, 3.5, 0, 1.2, 0, { rz: 0.9, 
 function bmFireplace(K) { const o = bmPoly([[-1.15, 0], [1.15, 0], [1.05, 1.75], [0.7, 1.98], [-0.75, 1.92], [-1.08, 1.7]]), a = new THREE.Path(); a.moveTo(-0.62, 0.16); a.lineTo(0.62, 0.16); a.lineTo(0.62, 0.85); a.quadraticCurveTo(0.58, 1.38, 0, 1.42); a.quadraticCurveTo(-0.58, 1.38, -0.62, 0.85); a.lineTo(-0.62, 0.16); o.holes.push(a); K.geo('brick', bmPlate(o, 0.5, 0.06, 2), '#c0a8a0', 0, 0, 0); K.soft('#c8c0ba', 2.7, 0.2, 0.75, 0.05, 0, 2.02, 0.28, { k: 'redwood', rz: 0.02 }); K.soft('#b0a8a4', 2.4, 0.13, 1.0, 0.04, 0, 0.06, 0.5, { k: 'brick' }); { const r = new THREE.Shape(); r.moveTo(-0.72, 0.1); r.lineTo(0.72, 0.1); r.lineTo(0.72, 0.85); r.quadraticCurveTo(0.68, 1.48, 0, 1.52); r.quadraticCurveTo(-0.68, 1.48, -0.72, 0.85); r.lineTo(-0.72, 0.1); K.geo('brick', bmPlate(r, 0.02, 0), '#4a3a34', 0, 0, 0.02, {}); { const e = seeded(7); for (let i = 0; i < 26; i++) K.geo('embers', new THREE.DodecahedronGeometry(0.035 + e() * 0.045, 0).scale(1.3, 0.7, 1), ['#c2300a', '#ff6a14', '#5a1606', '#2a0c06'][e() * 4 | 0], -0.48 + e() * 0.96, 0.17 + e() * 0.05, 0.14 + e() * 0.26); } } K.tube('#c0a0a0', [[-0.62, 0.18, 0.5], [-0.62, 0.88, 0.5], [-0.42, 1.28, 0.5], [0, 1.42, 0.5], [0.42, 1.28, 0.5], [0.62, 0.88, 0.5], [0.62, 0.18, 0.5]], 0.045, { k: 'iron', n: 40 }); for (let i = 0; i < 5; i++) K.cyl(i % 2 ? '#8a5638' : '#a8683e', 0.07, 0.085, 0.95, -0.24 + i * 0.12, 0.2 + (i % 2) * 0.13, 0.26, { rz: HALFPI + (i - 2) * 0.24, ry: (i - 2) * 0.2, k: 'wood', n: 10 }); }
 
 // ---------- the rooms, one after the other ----------
-function a3BaseBuild(models) {
+function a3BaseBuild(models) { A3BM.thing = models.thing;
   const B = A3BM, V = (x, y, z) => new THREE.Vector3(x, y, z), PI = Math.PI, no = [0, -99, -200, 0], Y = -560;
   const Z = B.z = a3ZoneMake('base', Y, 6, 10, 114, Array(9).fill(no), { start: [0, 6, -1.4, 0], back: [A3.lock.cx, A3.lock.y0 + 0.06, A3.lock.front + 1.7, PI], amb: [0, 0, 0], cone: [1, 1, 1], glow: [0, 0, 0] }), { g, block } = Z;
   B.atlas = { value: null }; bmFx();
@@ -2282,7 +2379,8 @@ function bmShadows() {
 // ---------- what happens down there ----------
 const _bmH = new THREE.Vector3(), _bmF = new THREE.Vector3(), _bmA = new THREE.Vector3(), _bmB = new THREE.Vector3(), _bmW = [new THREE.Vector3(), new THREE.Vector3()], _bmV = new THREE.Vector3();
 const BM_START = [0, 6, -1.4, 0], BM_HALL = [0, 0, -44.6, 0], BM_FENCE = [-1.6, 0, -90.9, 0];
-const a3BaseGo = at => { const Z = A3BM.z; if (!Z?.ready) return false; Z.start = at || BM_START; return a3ZoneEnter('base', ''); };
+const a3Powers = () => [[A3F.shove, 'pushing (Fear School)'], [A3F.sneak, 'standing still (Fear Supermarket)'], [A3F.djump, 'double jump (Fear Darkness)']].filter(q => !q[0]).map(q => q[1]);   // the ones you still need
+const a3BaseGo = at => { const Z = A3BM.z; if (!Z?.ready || !at && a3Powers().length) return false; Z.start = at || BM_START; return a3ZoneEnter('base', ''); };
 function a3BasePlay(Z) {
   const B = A3BM; Z.step = a3BaseStep; Z.press = a3BasePress; B.home = Z.back;
   Z.reset = () => { bmThingReset(); bmNbReset(); B.lock = false; B.exit = 0; B.exitTo = 0; B.lockT = 0; B.jolt = 0; B.win = false; B.calm = 0; if (B.kick) { B.kick = 0; B.chair.position.set(1.1, 0, -97.1); B.chair.rotation.set(-0.16, Math.PI + 0.1, 0); } bmPose(); for (const n of ['a3water', 'a3hum', 'a3hiss']) if (Sfx.loops[n]) Sfx.setLoop(n, 0); };
@@ -2291,20 +2389,23 @@ function a3BasePlay(Z) {
 function a3BaseStart() {   // the parts that move and are solid, The Thing and the Neighbor down here
   const B = A3BM, box = (w, h, d, x, y) => new THREE.BoxGeometry(w, h, d).translate(x, y, 0); B.washC = a3Solid(B.wash, box(2.6, 2.3, 0.4, 1.31, 1.22)); B.gateC = a3Solid(B.gate, box(2.24, 3.0, 0.12, 1.1, 1.5)); B.ndC = a3Solid(B.nd, box(1.98, 2.86, 0.12, 0.99, 1.43)); B.edC = a3Solid(B.ed, box(2.2, 2.88, 0.12, 1.1, 1.44));
   bmCreatures(); B.w = B.v = B.g = 0; bmPose(true);
-  A3W.calls.push({ reset: a3BaseReset, step: () => { if (!gameStarted || A3F.in || A3F.then || elapsed < (A3Z.wait ?? 0)) return; const f = playerFeet(_bmF); if (f.y < -0.95 && f.y > -9 && f.x > -5.5 && f.x < -3.1 && f.z < -18.2 && f.z > -26) a3BaseGo(); } });
+  A3W.calls.push({ reset: a3BaseReset, step: () => { if (!gameStarted || A3F.in || A3F.then || elapsed < (A3Z.wait ?? 0)) return; const f = playerFeet(_bmF); if (f.y < -0.95 && f.y > -9 && f.x > -5.5 && f.x < -3.1 && f.z < -18.2 && f.z > -26) { const no = a3Powers(); if (!no.length) return void a3BaseGo(); const l = A3.lock; fsFade(() => { A3Z.wait = elapsed + 0.5; fsPut(l.cx, l.y0 + 0.05, l.front + 1.3, 0); a3Tell('powers', 'You need all 3 powers. Missing: ' + no.join(', ') + '.', 1); }); } } });
 }
 // his body (once as the shadow, once as himself)
 function bmCreatures() {
   const B = A3BM, S0 = B.sec.F1, src = neighborRoot.children[0], make = dress => { const g = new THREE.Group(), t = skeletonClone(src); t.position.copy(src.position); t.quaternion.copy(src.quaternion); t.scale.copy(src.scale); g.add(t); const M = new Map(); t.traverse(o => { if (!o.isMesh) return; o.frustumCulled = false; const f = m => { if (!M.has(m)) M.set(m, dress(m)); return M.get(m); }; o.material = Array.isArray(o.material) ? o.material.map(f) : f(o.material); }); g.traverse(o => { o.userData.live = true; o.matrixAutoUpdate = true; }); const mx = new THREE.AnimationMixer(t.children[0]), A = {}; for (const [k, a] of Object.entries(neighborActions)) if (/^(idle|walk|run|look|spotted|fall_run|fall_walk|surprice|LookAround_attack)$/.test(k)) A[k] = mx.clipAction(a.getClip()); for (const k of ['fall_run', 'fall_walk', 'spotted']) if (A[k]) { A[k].setLoop(THREE.LoopOnce); A[k].clampWhenFinished = true; } g.visible = false; B.z.g.add(g); return { g, t, mx, A, cur: '', M: [...M.values()], sec: null }; };
   const blob = c => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7).rotateX(-HALFPI), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 u; void main(){ gl_FragColor = vec4(0., 0., 0., ${c} * smoothstep(1., .15, length(u))); }` })); m.position.y = 0.045; m.renderOrder = 3; m.userData.live = true; return m; };
-  const T = B.T = make(() => bmMat(S0.U, null, { shadow: 1 })); T.g.scale.set(0.8, 1.34, 0.8); T.g.add(blob('.85'));
-  // hair like thorns, and the eyes
-  { let head = null; T.t.traverse(o => { if (o.isBone && /head/i.test(o.name) && !/end|top|nub/i.test(o.name) && !head) head = o; }); T.mx.update(0); T.g.updateMatrixWorld(true); if (head) { const c = head.getWorldPosition(new THREE.Vector3()), h = new THREE.Group(), R = seeded(9), q = []; h.position.copy(c); T.g.parent.worldToLocal(h.position); T.g.parent.add(h); h.updateMatrixWorld(true); for (let i = 0; i < 40; i++) { const a = i * 2.399, u = 0.03 + 0.97 * (i / 40), y = Math.cos(u * 2.1), r = Math.sin(u * 2.1), l = 0.2 + R() * 0.12, d = new THREE.Vector3(Math.cos(a) * r, y + 0.1, Math.sin(a) * r - 0.1).normalize(); if (d.z > 0.35 && d.y < 0.62) continue; const e = d.clone().add(new THREE.Vector3((R() - 0.5) * 0.7, (R() - 0.35) * 0.6, (R() - 0.5) * 0.7)).normalize(), g = new THREE.ConeGeometry(0.115, l, 7, 2).scale(1, 1, 0.75).translate(0, l * 0.32, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), e)); g.translate(d.x * 0.2, 0.18 + d.y * 0.2, 0.02 + d.z * 0.2); q.push(g.index ? g.toNonIndexed() : g); } { const g = new THREE.SphereGeometry(0.225, 18, 14).scale(0.94, 1.08, 1.1).translate(0, 0.14, 0.05); q.push(g.toNonIndexed()); } const m = new THREE.Mesh(mergeGeometries(q), T.M[0]); m.frustumCulled = false; h.add(m);
-      T.eyes = []; for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8).scale(1.25, 0.8, 0.5), new THREE.MeshBasicMaterial({ color: 0xf4fbff })); e.position.set(s * 0.08, 0.17, 0.283); h.add(e); T.eyes.push(e); } h.traverse(o => { o.userData.live = true; }); head.attach(h); T.head = h; } else console.warn('[basement] no head bone'); }
+  // the shadow man: his own body and his own way of moving (thing.js)
+  const TM = bmMat(S0.U, null, { shadow: 1, bits: 1 }), TP = thingBuild(B.thing.scene || B.thing, TM, new THREE.MeshBasicMaterial({ color: 0xffffff })), T = B.T = { g: new THREE.Group(), pose: TP, M: [TM], sec: null, cur: '', eyes: [], mx: { update: dt => thingPose(TP, dt) } };
+  TP.root.scale.setScalar(TH_K); T.fly = thingFly(TP.root, FS.U.uT); T.g.add(TP.root, T.fly, blob('.85')); B.z.g.add(T.g);
+  // the glow of his eyes
+  { const c = document.createElement('canvas'); c.width = c.height = 128; const q = c.getContext('2d'), r = q.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [k, v] of [[0, 'rgba(255,255,246,1)'], [0.2, 'rgba(255,255,240,.95)'], [0.34, 'rgba(250,250,214,.42)'], [0.6, 'rgba(226,232,190,.1)'], [1, 'rgba(200,210,170,0)']]) r.addColorStop(k, v); q.fillStyle = r; q.fillRect(0, 0, 128, 128); const x = new THREE.CanvasTexture(c); x.colorSpace = THREE.SRGBColorSpace; T.g.updateWorldMatrix(true, true);
+    for (const s of [-1, 1]) { const e = new THREE.Sprite(new THREE.SpriteMaterial({ map: x, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })), h = new THREE.Group(); h.position.copy(TP.root.localToWorld(new THREE.Vector3(s * 0.068, 2.182, 0.3))); h.updateMatrixWorld(true); TP.B.Head.attach(h); h.add(e); e.renderOrder = 5; T.eyes.push(e); } }
+  T.g.traverse(o => { o.userData.live = true; o.matrixAutoUpdate = true; o.frustumCulled = false; });
   { const n = 16, m = T.puff = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: FS.U.uT, uN: FS.U.uN }, vertexShader: 'varying vec2 u; varying float s; void main(){ u = uv; vec4 c = instanceMatrix * vec4(0., 0., 0., 1.); s = instanceMatrix[1].x; float w = instanceMatrix[0].x; vec4 p = modelViewMatrix * vec4(c.xyz, 1.); p.xy += position.xy * w; gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform float uT; uniform sampler2D uN; varying vec2 u; varying float s; void main(){ float r = length(u * 2. - 1.), n = texture2D(uN, u * .6 + vec2(s * 7., s * 3. - uT * .25)).r; gl_FragColor = vec4(mix(vec3(.001, .0015, .003), vec3(.012, .016, .026), smoothstep(.35, .75, n)), smoothstep(1., .15, r + (n - .5) * 1.1) * .85 * sin(s * 3.1416));\n#include <colorspace_fragment>\n }' }), n); m.frustumCulled = false; m.renderOrder = 4; m.userData.live = true; B.z.g.add(m); T.pf = Array.from({ length: n }, (_, i) => ({ t: i / n, p: new THREE.Vector3(0, -99, 0) })); m.visible = false; }
   B.N = make(m => bmMat(S0.U, m.map, { color: m.color, spec: 0.12, bump: 0.008 })); B.N.g.add(blob('.6')); bmThingReset(); bmNbReset();
 }
-function bmAnim(C, n, k = 1, fade = 0.25) { const a = C.A[n] || C.A.walk; if (!a) return; a.timeScale = k; if (C.cur === n) return; const p = C.A[C.cur]; a.reset().setEffectiveWeight(1).play(); if (p && p !== a) p.crossFadeTo(a, fade, false); C.cur = n; }
+function bmAnim(C, n, k = 1, fade = 0.25) { if (C.pose) { C.pose.want = C.cur = n; return; } const a = C.A[n] || C.A.walk; if (!a) return; a.timeScale = k; if (C.cur === n) return; const p = C.A[C.cur]; a.reset().setEffectiveWeight(1).play(); if (p && p !== a) p.crossFadeTo(a, fade, false); C.cur = n; }
 // the lamps that shine on somebody who walks: the ones of the room he is in
 function bmLight(C) { const z = C.g.position.z, n = z < -98.4 ? 'H' : z < -82.2 ? 'G' : z < -70.2 ? 'F3' : z < -58.4 ? 'F2' : z < -46.3 ? 'F1' : 'E', S = A3BM.sec[n]; if (C.sec === S) return; C.sec = S; for (const m of C.M) for (const k of ['uLM', 'uLt', 'uLp', 'uLd', 'uLc', 'uPp', 'uPc', 'uAmb', 'uFog']) m.uniforms[k].value = S.U[k].value; }
 function bmTurn(C, a, dt, k = 7) { let d = a - C.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); C.g.rotation.y += d * (1 - Math.exp(-k * dt)); }
@@ -2319,18 +2420,18 @@ bmSees.r = new THREE.Ray();
 function bmStill() { return A3F.sneak && A3Z.still > 0.3; }
 function bmThingStep(dt, H, f) {
   const B = A3BM, T = B.T, p = T.g.position, O = B.z.O; if (A3F.caught) return; const near = f.z < -34 && f.z > -84; if (!near) { if (T.s !== 'gone' || T.g.visible) bmThingReset(); return; }
-  const d = Math.hypot(H.x - p.x, H.z - p.z), quiet = bmStill(), up = (x, z, sp, k = 7) => { const ax = x - p.x, az = z - p.z, l = Math.hypot(ax, az), s = Math.min(l, sp * dt); if (l > 1e-3) { p.x += ax / l * s; p.z += az / l * s; bmTurn(T, Math.atan2(ax, az), dt, k); } T.step += s; if (T.step > (sp > 4 ? 1.7 : 1.25)) { T.step = 0; T.foot = !T.foot; Sfx.play(T.foot ? 'a3step1' : 'a3step2', _bmA.copy(p).add(O), 24, 1); } return l - s < 0.05; };
+  const d = Math.hypot(H.x - p.x, H.z - p.z), quiet = bmStill(), up = (x, z, sp, k = 7) => { const ax = x - p.x, az = z - p.z, l = Math.hypot(ax, az), s = Math.min(l, sp * dt); if (l > 1e-3) { p.x += ax / l * s; p.z += az / l * s; bmTurn(T, Math.atan2(ax, az), dt, k); } const was = T.pose.ph, ph = T.pose.ph = (was + s / (2 * (sp > 4 ? TH_RUN : TH_WALK))) % 1; if (ph < was || was < 0.5 && ph >= 0.5) { T.foot = !T.foot; Sfx.play(T.foot ? 'a3step1' : 'a3step2', _bmA.copy(p).add(O), 24, 1); } return l - s < 0.05; };
   if (T.s === 'gone') { if ((T.wait -= dt) < 0) { T.s = 'walk'; T.i = 0; p.set(BM_WAY[0][0], 0, BM_WAY[0][1]); T.g.rotation.y = HALFPI; T.g.visible = T.puff.visible = true; T.looked = false; T.see = 0; Sfx.play('a3creak', _bmA.copy(p).add(O), 30, 1); } return; }
   const sees = (T.seeAt ?? 0) < elapsed ? (T.seeAt = elapsed + 0.1, T.sees = !quiet && bmSees(T, H)) : T.sees && !quiet;
   if (T.s !== 'chase') { T.see = THREE.MathUtils.clamp(T.see + (sees ? dt * (d < 5 ? 4 : d < 10 ? 2.6 : 1.8) : -dt * 0.9), 0, 1); if (T.see >= 1) { T.s = 'chase'; T.lost = 0; Sfx.play('a3creak', _bmA.copy(p).add(O), 34, 1); Sfx.play('spotted'); for (const i of [0, 1]) bnBuzz(i, 0.8, 160); } }
   if (T.s === 'walk') {
     bmAnim(T, 'walk', 0.85); const w = BM_WAY[T.i + 1]; let x = w[0], z = w[1];
     // you stand still in his way: he goes round you, and once he stops and sniffs
-    if (T.i === 1) { const ahead = p.z - H.z; T.off += ((ahead < 0 && ahead > -4.2 && Math.abs(H.x) < 1.5 ? (H.x > 0 ? -1 : 1) * 1.55 : 0) - T.off) * Math.min(1, dt * 1.6); if (d < 3.1 && quiet && !T.looked) { T.looked = true; T.s = 'look'; T.sniff = 2.3; Sfx.play('a3creak', _bmA.copy(p).add(O), 14, 0.7); return; } z = p.z + 1.6; x = T.off; if (p.z >= w[1]) { T.i++; } else up(x, z, 2.35, 4); }
+    if (T.i === 1) { const ahead = p.z - H.z; T.off += ((ahead < 0 && ahead > -4.2 && Math.abs(H.x) < 1.5 ? (H.x > 0 ? -1 : 1) * 1.55 : 0) - T.off) * Math.min(1, dt * 1.6); if (d < 3.1 && quiet && !T.looked) { T.looked = true; T.mad = false; T.s = 'look'; T.sniff = 2.3; Sfx.play('a3creak', _bmA.copy(p).add(O), 14, 0.7); return; } z = p.z + 1.6; x = T.off; if (p.z >= w[1]) { T.i++; } else up(x, z, 2.35, 4); }
     else if (up(x, z, 2.35, 4)) { T.i++; if (T.i > 2) { T.s = 'gone'; T.wait = 3.6; T.i = 0; T.g.visible = T.puff.visible = false; } }
-  } else if (T.s === 'look') { bmAnim(T, 'look', 0.9); bmTurn(T, Math.atan2(H.x - p.x, H.z - p.z), dt, 3); if ((T.sniff -= dt) < 0) T.s = 'walk'; }
+  } else if (T.s === 'look') { bmAnim(T, T.mad && T.sniff > 0.7 ? 'mad' : 'look'); bmTurn(T, Math.atan2(H.x - p.x, H.z - p.z), dt, 3); if ((T.sniff -= dt) < 0) T.s = 'walk'; }
   else if (T.s === 'chase') {
-    bmAnim(T, 'run', 1.25, 0.12); if (quiet && d > 3.4 && (T.lost += dt) > 0.35 || H.z > -39 || H.z < -83.4) { T.s = 'look'; T.sniff = 1.6; T.see = 0; T.i = 1; T.looked = true; return; } if (!quiet) T.lost = 0;
+    bmAnim(T, 'run', 1.25, 0.12); if (quiet && d > 3.4 && (T.lost += dt) > 0.35 || H.z > -39 || H.z < -83.4) { T.s = 'look'; T.sniff = 2.6; T.mad = true; T.see = 0; T.i = 1; T.looked = true; return; } if (!quiet) T.lost = 0;
     up(THREE.MathUtils.clamp(H.x, -2.1, 2.1), H.z, 8.6, 14); if (d < 1.35 && !A3F.then) { bmCatch('thing'); return; } }
   // your heart: quicker the closer he is
   if (d < 11 && (T.beat -= dt) < 0) { T.beat = 0.34 + d * 0.075; for (const i of [0, 1]) bnBuzz(i, 0.14 + 0.5 * Math.max(0, 1 - d / 11), 45); }
@@ -2339,7 +2440,11 @@ function bmCatch(who) {
   if (A3F.caught || A3F.then) return; const at = playerFeet(new THREE.Vector3()); A3F.caught = { who, t: 0 }; hideState = { obj: null, inside: at, exit: at, from: at }; cupboardHidden = true; Sfx.setChase(false); Sfx.play('caught'); for (const i of [0, 1]) bnBuzz(i, 1, 260);
 }
 function bmCaughtStep(dt, H) {   // right in your face, then you are back in front of the part you were in
-  const C = A3F.caught, B = A3BM, th = C.who === 'thing', Q = th ? B.T : B.N; C.t += dt; camera.getWorldDirection(_bmA); _bmA.y = 0; _bmA.normalize(); Q.g.visible = true; bmAnim(Q, th ? 'look' : 'run', th ? 2.2 : 1.6, 0.05); const j = Math.min(1, C.t * 6), r = th ? 0.85 : 0.72; Q.g.position.set(H.x + _bmA.x * (r + 0.7 * (1 - j)), H.y - (th ? 2.62 : 1.94), H.z + _bmA.z * (r + 0.7 * (1 - j))); Q.g.rotation.y = Math.atan2(-_bmA.x, -_bmA.z) + Math.sin(C.t * 42) * 0.05;
+  const C = A3F.caught, B = A3BM, th = C.who === 'thing', Q = th ? B.T : B.N; C.t += dt; camera.getWorldDirection(_bmA); _bmA.y = 0; _bmA.normalize(); Q.g.visible = true; bmAnim(Q, th ? 'grab' : 'run', 1.6, 0.05); const j = Math.min(1, C.t * 6), r = th ? 0.74 - 0.13 * Math.abs(Math.sin(C.t * 8.5)) : 0.72; Q.g.position.set(H.x + _bmA.x * (r + 0.7 * (1 - j)), H.y - (th ? 2.0 + 0.025 * Math.sin(C.t * 47) : 1.94), H.z + _bmA.z * (r + 0.7 * (1 - j))); Q.g.rotation.y = Math.atan2(-_bmA.x, -_bmA.z) + (th ? 0 : Math.sin(C.t * 42) * 0.05);
+  if (th) {   // his eyes stay right above yours and stare down at you, he only jerks closer and shakes
+    Q.g.updateMatrixWorld(true); Q.eyes[0].getWorldPosition(_bmB); Q.eyes[1].getWorldPosition(_bmV); _bmB.add(_bmV).multiplyScalar(0.5).sub(B.z.O); const k = 0.62 - 0.13 * Math.abs(Math.sin(C.t * 8.5)) + 0.7 * (1 - j);
+    Q.g.position.x += H.x + _bmA.x * k - _bmB.x + 0.008 * Math.sin(C.t * 61); Q.g.position.z += H.z + _bmA.z * k - _bmB.z; Q.g.position.y += H.y + 0.15 + 0.012 * Math.sin(C.t * 47) - _bmB.y; Q.g.updateMatrixWorld(true);
+  }
   if (C.t > 1.2 && !A3F.then) fsFade(() => { const p = th ? BM_HALL : BM_FENCE; A3F.caught = null; cupboardHidden = false; hideState = null; if (th) bmThingReset(); else { bmNbReset(); B.exitTo = B.exit = 0; B.lock = false; B.lockT = 0; bmPose(); } fsPut(p[0], B.z.O.y + p[1] + 0.05, p[2], p[3]); if (th && !A3F.sneak) a3Tell('nosn', 'You need the prize from the supermarket: standing still.', 8); if (!th && !A3F.shove) a3Tell('nosh', 'You need the prize from Fear School: pushing him.', 8); });
 }
 // ---------- the Neighbor at the exit ----------
@@ -2401,7 +2506,7 @@ function a3BaseStep(dt) {
   if (!A3F.djump && f.z < B_FZ + 2.4 && f.z > B_FZ) a3Tell('nodj', 'You need the double jump for the fence.', 25);
   if (A3F.caught) bmCaughtStep(dt, H); else { bmThingStep(dt, H, f); if (f.z < -88 && f.z > -101 || B.N.s !== 'off') bmNbStep(dt, H, f); if (H.z < -112.2 && f.z < -111) bmWin(); }
   for (const C of [B.T, B.N]) if (C.g.visible) { C.mx.update(dt); bmLight(C); }
-  { const t = B.T; if (t.puff.visible = t.g.visible) { t.pf.forEach((q, i) => { q.t += dt * 0.55; if (q.t >= 1 || q.p.y < -50) { q.t %= 1; const a = Math.random() * 6.28; q.p.set(t.g.position.x + Math.cos(a) * 0.3, t.g.position.y + 0.2 + Math.random() * 2.3, t.g.position.z + Math.sin(a) * 0.3); } q.p.y += dt * 0.45; _scm.makeScale(0.5 + q.t * 0.7, 1, 1).setPosition(q.p); _scm.elements[4] = q.t; t.puff.setMatrixAt(i, _scm); }); t.puff.instanceMatrix.needsUpdate = true; const k = 1 + 0.9 * Math.max(t.see, t.s === 'chase' ? 1 : 0); for (const e of t.eyes || []) { e.scale.setScalar(k); e.scale.y = Math.sin(T * 0.7) > 0.985 ? 0.1 : k; } } }
+  { const t = B.T; if (t.puff.visible = t.g.visible) { t.pf.forEach((q, i) => { q.t += dt * 0.55; if (q.t >= 1 || q.p.y < -50) { q.t %= 1; const a = Math.random() * 6.28; q.p.set(t.g.position.x + Math.cos(a) * 0.3, t.g.position.y + 0.2 + Math.random() * 2.3, t.g.position.z + Math.sin(a) * 0.3); } q.p.y += dt * 0.45; _scm.makeScale(0.5 + q.t * 0.7, 1, 1).setPosition(q.p); _scm.elements[4] = q.t; t.puff.setMatrixAt(i, _scm); }); t.puff.instanceMatrix.needsUpdate = true; const k = 1 + 0.9 * Math.max(t.see, t.s === 'chase' ? 1 : 0); t.fly.material.uniforms.uMad.value = A3F.caught ? 2 : t.s === 'chase' ? 1 : 0; for (const e of t.eyes) e.scale.setScalar((0.34 + 0.03 * Math.sin(T * 5.1)) * (0.75 + 0.25 * k) * (A3F.caught ? 1.25 : 1)); } }
   // only the rooms you could see from here
   camera.getWorldPosition(_bmA).sub(O); const cz = _bmA.z; for (const S of Object.values(B.sec)) S.g.visible = cz > S.see[0] && cz < S.see[1];
   // the light: candles and the fire flicker, one bulb in the corridor is going
@@ -3001,10 +3106,11 @@ function a3IceBuild(g) {
 A3FR.ice.pose = [-1.0, 1.79, 0];
 const a3Frozen = () => A3P.melt < 1;
 function a3IceLook() { const S = A3FR.ice, m = A3P.melt; if (!S.g) return; S.g.scale.set(1 - m * 0.45, Math.max(0.02, 1 - m * 0.92), 1 - m * 0.4); for (const [q, o] of S.mats) q.opacity = o * (1 - m * 0.4); S.rim.uniforms.k.value = 0.32 * (1 - m * 0.5); S.pud.visible = m > 0.05; S.pud.scale.set(1.25 * Math.min(1, 0.4 + m), 1, 0.8 * Math.min(1, 0.4 + m)); }
-function a3IceMelt() { if (a3Frozen()) A3P.melting = true; }   // starts it (for everybody)
+function a3IceMelt() { if (a3Frozen() && A3Q.off) A3P.melting = true; }   // only the generator does it   // starts it (for everybody)
 function a3IceGone() { if (A3P.thawed) return; A3P.thawed = true; A3P.melting = false; A3P.melt = 1; a3IceLook(); A3FR.ice.g.visible = false; const k = PZ.tools.a3card; if (!k.hidden && !k.used) k.obj.visible = true; if (k.held < 0 && !k.peer && !k.used && k.obj.position.distanceTo(k.home) < 0.05) { k.resting = false; k.v.set(0, 0, 0.12 * -1); k.w.set(0, 0, 0); } }
 function a3IceStep(dt) {
   const S = A3FR.ice, k = PZ.tools.a3card; if (!S.g) return; if (A3P.melting && a3Frozen()) { A3P.melt = Math.min(1, A3P.melt + dt / 7); a3IceLook(); if (A3P.melt >= 1) a3IceGone(); }
+  if (a3Frozen() && !A3P.melting && k.held >= 0 && k.held < 2) { const h = k.held; releaseThrowable(h); k.obj.position.copy(k.home); k.obj.quaternion.copy(k.homeQ); k.v.set(0, 0, 0); k.w.set(0, 0, 0); k.resting = true; }   // nobody pulls the card out of the ice
   const open = A3FR.L[0].cur > 0.02; if (a3Frozen()) { S.g.visible = open; k.obj.visible = open; }
   S.pud.visible = open && A3P.melt > 0.05; if (A3P.thawed && !S.rest && k.resting) { S.rest = true; k.home.copy(k.obj.position); k.homeQ.copy(k.obj.quaternion); }
 }
@@ -3111,7 +3217,7 @@ function a3PlayStep(dt) {
     if (near) p.touch = now; const hs = bar.hist, sp = hs.length > 1 ? hs[0].p.distanceTo(hs[hs.length - 1].p) / Math.max(0.016, (hs[hs.length - 1].t - hs[0].t) / 1000) : 0;
     if (now - (p.touch ?? -9) < 0.35 && sp > 0.7) { p.k += dt; p.g.rotation.x = -Math.min(0.12, p.k * 0.6); if (p.k > 0.22) a3PlankOff(p); }
   }
-  const cd = T.a3card; if (!A3P.card && cd.held >= 0 && (mid(cd, _a3q).distanceTo(L.at) < 0.34 || keyHandPos(cd.held, _a3q).distanceTo(L.at) < 0.3)) { a3CardOk(); if (cd.held < 2) bnBuzz(cd.held, 0.7, 120); }
+  const cd = T.a3card; if (!A3P.card && !a3Frozen() && cd.held >= 0 && (mid(cd, _a3q).distanceTo(L.at) < 0.34 || keyHandPos(cd.held, _a3q).distanceTo(L.at) < 0.3)) { a3CardOk(); if (cd.held < 2) bnBuzz(cd.held, 0.7, 120); }
   if (A3P.open && !A3P.down) { const f = playerFeet(_a3p); if (f.y < -2.2 && Math.abs(f.x - L.cx) < 1.3 && f.z < L.front) { A3P.down = true; a3Tell('down', 'More is coming here.', 1); } }
   // something you need lies outside for a while: it goes back to where it was (or where you found it)
   for (const n of ['magnet', 'a3blue', 'a3bar', 'a3card', 'a3green', 'a3white', 'a3red']) { const t = T[n]; if (!t || t.used || t.hidden) continue; const q = t.obj.position; if (t.held >= 0 || t.peer || t.stuck >= 0 || !t.resting || inA3House(q.x, q.z) && !(a3BlueIn(t) && q.distanceTo(t.home) > 0.15)) { A3P.away.delete(n); continue; } const s = A3P.away.get(n) ?? now; A3P.away.set(n, s); if (now - s > (a3BlueIn(t) ? 5 : 60)) { A3P.away.delete(n); t.obj.position.copy(t.home); t.obj.quaternion.copy(t.homeQ); } }
@@ -4180,7 +4286,7 @@ setTimeout(() => { try { a3Mic(); } catch (_) {} }, 1200);
    - The globe: freeze it, carry it to its stand before the ice is gone, and the flooded room freezes.
    - The red record player makes the bushes on the windmill small: the ladder is free.
    - The party: a slice of cake on every plate, four guests around the table: the present opens, the toy rifle falls out.
-   - The yellow key, the painting with the golden apple (behind it the switch of the cameras), hot water for the ice, umbrellas
+   - The yellow key, the painting with the golden apple (behind it the switch of the cameras), the kettle, umbrellas
      to glide with, the seed of the golden apple.
    What is done stays done, for everybody. A3X.b: one letter per thing (see a3QuestBits). */
 const A3X = { gate: false, water: false, party: false, cams: false, paint: false, planted: 0, slices: [0, 0, 0], guests: [0, 0, 0, 0], ice: 0, fz: 0, bush: 0, mill: 1, gk: 0, pk: 0, L: [], ap: [], kettle: { w: 0, h: 0 }, open: [0, 0], next: 0 };
@@ -4393,13 +4499,13 @@ function a3QuestStep(dt) {
   // something of the puzzles lies outside the world of the house for a minute: it goes home
   if (elapsed > (X.lost || 0)) { X.lost = elapsed + 5; for (const n of A3X_TOOLS) { const t = T[n]; if (!t || t.used || t.hidden || t.held >= 0 || t.peer || !t.resting || inA3House(t.obj.position.x, t.obj.position.z) || near(t, t.home, 2.5)) { if (t) t.out = 0; continue; } t.out = (t.out || 0) + 5; if (t.out > 60 && !(n === 'a3seed' && near(t, X.soil, 8))) { t.out = 0; t.obj.position.copy(t.home); t.obj.quaternion.copy(t.homeQ); } } }
 }
-// The kettle: water from the tap, the shower or the flooded room, hot on the stove, and then over the ice (or the seed).
+// The kettle: water from the tap, the shower or the flooded room, and then over the seed. (It does not melt the ice: only the generator does.)
 function a3QuestKettle(dt, T, me) {
   const X = A3X, K = X.kettle, t = T.a3kettle, p = _qx[4].copy(t.obj.position), q = _qx[5]; p.y += t.h / 2; X.sinks ||= A3.spots.filter(o => /sink|^Bath$/.test(o.nm)).map(o => new THREE.Vector3(o.x, o.y + 0.95, o.z));
   if (K.w < 1 && (t.held >= 0 && X.sinks.some(s => s.distanceTo(p) < 0.62) || a3Under(p, 0.5) || !X.water && p.y < 41.75 && p.y > 40.9 && p.x > -4.7 && p.x < 8.7 && p.z > -39.9 && p.z < -30.3)) { if (!K.f) Sfx.play('a3splash', p, 6, 0.5); K.f = 1; K.w = Math.min(1, K.w + dt / 1.2); if (K.w >= 1) { K.f = 0; a3KettleSay(); if (t.held < 2 && t.held >= 0) a3Tell('kfull', 'The kettle is full of water.', 1); } }
   if (K.w > 0.3 && q.copy(A3P.stove).sub(p).length() < 0.42) { const was = K.h; K.h = Math.min(1, K.h + dt / 7); if (was < 1 && K.h >= 1) { Sfx.play('a3hiss', p, 8, 0.6); a3Tell('khot', 'The water is hot.', 1); a3KettleSay(); } } else K.h = Math.max(0, K.h - dt / 120);
   q.set(0, 1, 0).applyQuaternion(t.obj.quaternion); const pour = K.w > 0 && t.held >= 0 && (q.y < 0.3 || X.tip > 0); X.tip = Math.max(0, (X.tip || 0) - dt); X.pour.visible = pour;
-  if (pour) { K.w = Math.max(0, K.w - dt / 1.4); X.pour.position.copy(p); X.pour.updateMatrixWorld(true); if (!K.s) { K.s = 1; Sfx.play('a3splash', p, 7, 0.4); } const F = A3FR; if (F.g && a3Frozen() && F.L[0].cur > 0.3) { const l = F.g.worldToLocal(q.copy(p)); if (Math.abs(l.x) < 0.75 && l.z > -1.2 && l.z < 0.4 && l.y > 0.9 && l.y < 2.4) { if (K.h > 0.45) { a3IceMelt(); K.w = 0; Sfx.play('a3hiss', p, 9); a3Tell('kice', 'The ice melts.', 1); } else a3Tell('kcold', 'The water is too cold.', 4); } } if (X.planted === 1 && Math.hypot(p.x - X.soil.x, p.z - X.soil.z) < 1.3 && Math.abs(p.y - X.soil.y) < 2.6) a3QuestGrow(false); if (!K.w) { K.h = 0; a3KettleSay(); } } else K.s = 0;
+  if (pour) { K.w = Math.max(0, K.w - dt / 1.4); X.pour.position.copy(p); X.pour.updateMatrixWorld(true); if (!K.s) { K.s = 1; Sfx.play('a3splash', p, 7, 0.4); } if (X.planted === 1 && Math.hypot(p.x - X.soil.x, p.z - X.soil.z) < 1.3 && Math.abs(p.y - X.soil.y) < 2.6) a3QuestGrow(false); if (!K.w) { K.h = 0; a3KettleSay(); } } else K.s = 0;
   const hot = K.h > 0.4 && K.w > 0.2; X.steam.forEach(s => { s.visible = hot && NEAREST.c.distanceToSquared(p) < 300; if (!s.visible) return; const u = s.userData; u.t = (u.t + dt * 0.5) % 1; s.position.set(p.x + Math.sin(u.t * 6) * 0.05, p.y + 0.16 + u.t * 0.55, p.z); s.scale.setScalar(0.08 + u.t * 0.26); s.material.opacity = 0.5 * Math.min(1, u.t * 5) * (1 - u.t); });
 }
 function a3QuestReset() {
@@ -13897,6 +14003,13 @@ async function socJoinFriend(pid) {
    nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'up-143', date: 'Jan 1', title: 'Act 3: the shadow man', lines: [
+    'The shadow man in the basement has a new body and moves in a whole new way.',
+    'Black pieces fly around him, and he glitches.',
+    'The basement is much darker.',
+    'You need all 3 powers to get into the basement.',
+    'The ice around the keycard only melts when the generator is off.',
+  ] },
   { id: 'up-142', date: 'Jan 1', title: 'Act 3: showers', lines: [
     'The shower in the upstairs bathroom works now too: put your free hand on the tub and press the trigger.',
     'Both showers cool the hot crowbar.',

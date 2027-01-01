@@ -856,6 +856,8 @@ Update 1.4: Act 3 (Jan 1)
 - Act 3: the whole house, puzzles, keys, fear zones, train and basement, alone or in multiplayer. Menu, Game modes, Act 3.
 - New red CONTENT CREATOR tag with the Finger Painter badge.
 - Credits for Act 3 and the badge:
+"Hello Neighbor: Shadow Man / The Thing (Rigged)" by ultbee (CC BY 4.0, moved and given loose flying pieces)
+  https://sketchfab.com/3d-models/hello-neighbor-shadow-man-the-thing-rigged-61c538307d3140d5a03438ae61f44696
 "The Gorilla Tag Finger Painter Badge" by KPMisParrot (CC BY 4.0)
   https://sketchfab.com/3d-models/the-gorilla-tag-finger-painter-badge-1c713c8f49054756920dff532776e29e
 - Credits (CC BY 4.0, from Sketchfab):
