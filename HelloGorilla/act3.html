@@ -108,7 +108,7 @@ try { const m = /[#&]hgp=([\w.~-]{100,700})$/.exec(location.hash); if (m) { loca
    GitHub has many servers and each can hand out an old copy for ten minutes. So the new page is first downloaded under its own
    address (?v=...) and looked at, and then exactly that saved copy is opened: asking the website again could give the old one.
    It tries this by itself twice per version at the most, so it can't go round in circles. */
-window.UPD = { build: 20270101035753, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
+window.UPD = { build: 20270101052511, next: 0, url: '', got: 0, okAt: 0, found: false, done: false, leaving: false, play: false, fresh: false, failed: 0, at: 0, busy: null, tell: null,
   need: null, home: location.pathname + location.search.replace(/[?&]v=[\d-]+$/, ''),   // this page's address without ?v=
   check() { return this.busy ||= this.look().catch(() => {}).then(() => { this.busy = null; return this.next; }); },
   async look() {
@@ -634,7 +634,7 @@ const _a3o = new THREE.Vector3();
 function a3Hands(dt) {
   gorilla.hands.forEach((h, i) => { if (!h.present) return; const fresh = _a3w[i].lengthSq() === 0; currentHand(h, _a3h);
     const sp = fresh ? 0 : _a3w[i].distanceTo(_a3h) / Math.max(dt, 0.004); _a3o.copy(fresh ? _a3h : _a3w[i]); _a3w[i].copy(_a3h); if (sp < 2.4) return;   // (glass you walk on needs a real blow)
-    for (let k = 0; k < glassPanes.length; k++) { const g = glassPanes[k]; if (g.broken || g.bars || Math.abs(g.center.y - _a3h.y) > 2.4 || Math.hypot(g.center.x - _a3h.x, g.center.z - _a3h.z) > 1.4) continue;
+    for (let k = 0; k < glassPanes.length; k++) { const g = glassPanes[k]; if (g.broken || g.noHand || Math.abs(g.center.y - _a3h.y) > 2.4 || Math.hypot(g.center.x - _a3h.x, g.center.z - _a3h.z) > 1.4) continue;
       const m = g.meshes[0], p = m.worldToLocal(_a3h.clone()), was = m.worldToLocal(_a3o.clone()), q = m.geometry.parameters; if (p.z * was.z < 0) p.lerpVectors(was, p, was.z / (was.z - p.z)); if (Math.abs(p.z) < 0.2 && Math.abs(p.x) < (q?.width || 1.6) / 2 + 0.05 && Math.abs(p.y) < (q?.height || 1.6) / 2 + 0.05) { breakGlass(k); return; } } });
 }
 function a3Interact(i) {
@@ -691,7 +691,8 @@ function a3Basement(models, doorFrames, collider) {
 }
 /* Nobody gets through a window: the glass and its wooden cross break away, but something you can't see still holds you (things you throw fly through).
    One window lets you out: the way out to the generator (the wire runs out under it). */
-function a3Bars() { for (const g of glassPanes) g.bars = !(Math.abs(g.center.x + 5.8) < 0.6 && Math.abs(g.center.y - 25.3) < 1 && Math.abs(g.center.z + 9.7) < 0.6); }
+// Every broken window can be climbed through; only a thrown thing breaks it, not your hand (but the generator window: both).
+function a3Bars() { for (const g of glassPanes) g.noHand = !(Math.abs(g.center.x + 5.8) < 0.6 && Math.abs(g.center.y - 25.3) < 1 && Math.abs(g.center.z + 9.7) < 0.6); }
 /* Drawing all the windows and all the doors in a few goes instead of a few hundred: every copy of the same part is
    drawn together. The parts themselves stay where they are (collisions, opening, breaking); only this draws them. */
 const A3_NONE = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -13892,6 +13893,10 @@ async function socJoinFriend(pid) {
    nobody used before. pin: 'store' or 'act3' = stays at the very top, with its own background (newsPinned). staff: true = only the owner and moderators see it. The red circle shows how many you haven't
    looked at yet; once you've seen a note, that's remembered for good (in this browser). */
 const UPDATES = [
+  { id: 'up-141', date: 'Jan 1', title: 'Act 3: windows', lines: [
+    'Broken windows are open now: throw something through the glass, then climb in or out.',
+    'Careful: the Neighbor can use them too.',
+  ] },
   { id: 'up-140', date: 'Jan 1', title: 'Act 3 is here!', lines: [
     'Open the menu, then Game modes, Normal, and Act 3. It loads and takes you there.',
     'A much bigger house: a train you can drive, fear zones with prizes, lots of puzzles and a new basement.',
